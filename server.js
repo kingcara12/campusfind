@@ -3,6 +3,7 @@ const express = require('express');
 const path = require('path');
 const session = require('express-session');
 const pool = require('./config/db'); // Import the database connection pool
+const authRoutes = require('./routes/auth'); // Import auth routes
 
 const app = express();
 const PORT = process.env.PORT || 3000; // Use port from .env or default to 3000
@@ -28,6 +29,9 @@ app.use(session({
         maxAge: 2 * 60 * 60 * 1000   // Session cookie expiration (2 hours in milliseconds)
     }
 }));
+
+// Mount authentication and user routes under /api
+app.use('/api', authRoutes);
 
 // Basic API route to check server and database health.
 // GET /api/health
@@ -60,3 +64,4 @@ app.get('/api/health', async (req, resp, next) => {
 app.listen(PORT, () => {
     console.log(`CampusFind Backend listening on http://localhost:${PORT}`);
 });
+
