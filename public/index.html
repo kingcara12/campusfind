@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusFind — Campus Lost and Found System</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+    <!-- Site header: nav.js fills this with the navigation bar -->
+    <header id="main-nav"></header>
+
+    <main class="container" style="padding-top: var(--space-2xl); padding-bottom: var(--space-2xl);">
+        <!-- Hero Section -->
+        <section class="card text-center" aria-labelledby="hero-title" style="padding: var(--space-2xl); max-width: 800px; margin: 0 auto;">
+            <p aria-hidden="true" style="font-size: 3rem; margin-bottom: var(--space-md);">🎓🔍</p>
+            <h1 id="hero-title" class="card-title"
+                style="font-size: var(--font-size-3xl); margin-bottom: var(--space-md); color: var(--color-primary);">
+                Welcome to CampusFind
+            </h1>
+            <p class="card-body" style="font-size: var(--font-size-lg); margin-bottom: var(--space-xl);">
+                The official campus Lost and Found management system. Easily report lost items, browse found property,
+                and reconnect with your belongings.
+            </p>
+            <div style="display: flex; gap: var(--space-md); justify-content: center; flex-wrap: wrap;">
+                <a href="/browse.html" class="btn btn-primary btn-lg">
+                    <span aria-hidden="true">🔍</span> Browse Items
+                </a>
+                <a href="/report-lost.html" class="btn btn-secondary btn-lg">
+                    <span aria-hidden="true">➕</span> Report Lost Item
+                </a>
+            </div>
+        </section>
+
+        <!-- Features: the heading is hidden visually but keeps the heading order h1 > h2 > h3 -->
+        <section aria-labelledby="features-title" style="margin-top: var(--space-2xl);">
+            <h2 id="features-title" class="visually-hidden">What CampusFind offers</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-lg);">
+                <article class="card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-sm);">📋</p>
+                    <h3 class="card-title mb-2">Report &amp; Track</h3>
+                    <p class="card-body">Quickly log lost or found items with detailed descriptions, categories, and campus
+                        locations.</p>
+                </article>
+                <article class="card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-sm);">⚡</p>
+                    <h3 class="card-title mb-2">Smart Matching</h3>
+                    <p class="card-body">Our system automatically pairs lost items with found reports across campus.</p>
+                </article>
+                <article class="card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-sm);">🛡️</p>
+                    <h3 class="card-title mb-2">Secure Claims</h3>
+                    <p class="card-body">Submit proof of ownership and securely claim your items through staff verification.
+                    </p>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <!-- Scripts -->
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+</body>
+
+</html>

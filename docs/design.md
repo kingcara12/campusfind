@@ -1,10 +1,12 @@
 # CampusFind Design Basics
-- Primary color: #1E3A8A (deep blue)
+- Primary color: #1E3A8A (deep blue) with #3B82F6 gradient
 - Accent color: #F59E0B (amber)
 - Success: #16A34A | Warning: #F59E0B | Danger: #DC2626
-- Background: #F8FAFC | Text: #0F172A
+- Background: #EFF6FF to #F8FAFC gradient | Text: #0F172A
+- Surface: rgba(255, 255, 255, 0.7) glassmorphism (16px backdrop blur)
 - Font: Inter (Google Fonts), fallback sans-serif
-- Buttons: rounded 8px, primary = blue fill, secondary = outline
-- Cards: white, 12px radius, light shadow
+- Buttons: rounded 8px, primary = gradient fill + glow, secondary = outline
+- Cards: glass surface, 16px radius, hover shadow + translateY(-4px)
 - Status badges: Lost = red, Found = green, Claim Pending = amber, Returned = blue
 - Layout: mobile-first, max content width 1100px
+- Animations: 150ms for interactions, 300ms for mounts and glass dropdowns
