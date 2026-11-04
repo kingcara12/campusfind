@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report Found Item - CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container">
+        <section class="card auth-card" aria-labelledby="report-found-heading">
+            <h1 id="report-found-heading">Report a Found Item</h1>
+            <p class="text-muted">Turned in or found something? Help reunite it with its owner by reporting it here.</p>
+
+            <div id="form-feedback" aria-live="polite"></div>
+
+            <form id="report-found-form" enctype="multipart/form-data" novalidate>
+                <div class="form-group">
+                    <label for="item_name" class="form-label">Item Name *</label>
+                    <input type="text" id="item_name" name="item_name" class="form-input" required maxlength="100" placeholder="e.g., Black Leather Wallet">
+                </div>
+
+                <div class="form-group">
+                    <label for="category_id" class="form-label">Category *</label>
+                    <select id="category_id" name="category_id" class="form-select" required>
+                        <option value="">Select a category...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="location_id" class="form-label">Location Found *</label>
+                    <select id="location_id" name="location_id" class="form-select" required>
+                        <option value="">Select a location...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="date_found" class="form-label">Date Found *</label>
+                    <input type="date" id="date_found" name="date_found" class="form-input" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="description" class="form-label">Public Description</label>
+                    <textarea id="description" name="description" class="form-input" rows="3" placeholder="General description visible to everyone (e.g. Brown leather wallet with a zipper)..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="private_detail" class="form-label">Private Verification Detail</label>
+                    <textarea id="private_detail" name="private_detail" class="form-input" rows="3" placeholder="e.g., ID card name inside, specific sticker, or unique contents..."></textarea>
+                    <small class="text-muted">This detail stays hidden from the public and is only visible to staff to verify true ownership.</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="photo" class="form-label">Item Photo (Optional)</label>
+                    <input type="file" id="photo" name="photo" class="form-input" accept="image/jpeg,image/png,image/webp">
+                    <small class="text-muted">Accepted formats: JPG, PNG, WEBP. Max size: 10MB.</small>
+                    <div id="photo-preview-container" style="margin-top: 1rem; display: none;">
+                        <img id="photo-preview" src="" alt="Photo Preview" style="max-width: 200px; max-height: 200px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+                    </div>
+                </div>
+
+                <button type="submit" id="submit-btn" class="btn btn-primary" style="width: 100%;">Submit Found Report</button>
+            </form>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const userRes = await api.getCurrentUser();
+                if (!userRes || userRes.error || !userRes.user) {
+                    window.location.href = '/login.html';
+                    return;
+                }
+            } catch (err) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('date_found').setAttribute('max', today);
+
+            try {
+                const [catRes, locRes] = await Promise.all([
+                    api.get('/categories'),
+                    api.get('/locations')
+                ]);
+
+                if (!catRes.error && catRes.categories) {
+                    const catSelect = document.getElementById('category_id');
+                    catRes.categories.forEach(cat => {
+                        const opt = document.createElement('option');
+                        opt.value = cat.category_id;
+                        opt.textContent = cat.name;
+                        catSelect.appendChild(opt);
+                    });
+                }
+
+                if (!locRes.error && locRes.locations) {
+                    const locSelect = document.getElementById('location_id');
+                    locRes.locations.forEach(loc => {
+                        const opt = document.createElement('option');
+                        opt.value = loc.location_id;
+                        opt.textContent = `${loc.location_name} (${loc.building || loc.area || ''})`;
+                        locSelect.appendChild(opt);
+                    });
+                }
+            } catch (err) {
+                console.error('Failed to load form lookups:', err);
+            }
+
+            const photoInput = document.getElementById('photo');
+            const previewContainer = document.getElementById('photo-preview-container');
+            const previewImg = document.getElementById('photo-preview');
+
+            photoInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (evt) => {
+                        previewImg.src = evt.target.result;
+                        previewContainer.style.display = 'block';
+                    };
+                    reader.readAsDataURL(file);
+                } else {
+                    previewImg.src = '';
+                    previewContainer.style.display = 'none';
+                }
+            });
+
+            const form = document.getElementById('report-found-form');
+            const submitBtn = document.getElementById('submit-btn');
+            const feedback = document.getElementById('form-feedback');
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                feedback.innerHTML = '';
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Submitting...';
+
+                const formData = new FormData(form);
+
+                try {
+                    const res = await api.upload('/found-items', formData);
+                    if (res && res.error) {
+                        let html = `<div class="alert alert-error" role="alert"><p><strong>${escapeHTML(res.msg || 'Submission failed')}</strong></p>`;
+                        if (res.errors && res.errors.length > 0) {
+                            html += '<ul>';
+                            res.errors.forEach(err => {
+                                html += `<li>${escapeHTML(err.path || '')}: ${escapeHTML(err.msg)}</li>`;
+                            });
+                            html += '</ul>';
+                        }
+                        html += '</div>';
+                        feedback.innerHTML = html;
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Submit Found Report';
+                    } else if (res && res.found_id) {
+                        window.location.href = `/item.html?type=found&id=${res.found_id}`;
+                    } else {
+                        feedback.innerHTML = `<div class="alert alert-error" role="alert"><p>Unexpected response from server.</p></div>`;
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Submit Found Report';
+                    }
+                } catch (err) {
+                    feedback.innerHTML = `<div class="alert alert-error" role="alert"><p>An error occurred. Please try again.</p></div>`;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Submit Found Report';
+                }
+            });
+
+            function escapeHTML(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+        });
+    </script>
+</body>
+</html>

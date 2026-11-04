@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="page-title">Item Details - CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="padding-top: var(--space-xl); padding-bottom: var(--space-2xl);">
+        <div style="margin-bottom: var(--space-lg);">
+            <a href="/browse.html" id="back-link" class="btn btn-secondary" style="padding: var(--space-xs) var(--space-md); font-size: var(--font-size-sm);">
+                <span aria-hidden="true">←</span> Back to Browse
+            </a>
+        </div>
+
+        <section id="item-container" class="card" aria-labelledby="item-heading" style="padding: var(--space-xl);">
+            <div class="empty-state" style="background: transparent; border: none; padding: var(--space-2xl);">
+                <p class="text-muted">Loading item details...</p>
+            </div>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const type = urlParams.get('type') === 'found' ? 'found' : 'lost';
+            const id = urlParams.get('id');
+
+            const container = document.getElementById('item-container');
+            const backLink = document.getElementById('back-link');
+            backLink.href = `/browse.html?type=${type}`;
+
+            if (!id) {
+                container.innerHTML = `
+                    <div class="empty-state" style="background: transparent; border: none;">
+                        <p aria-hidden="true" style="font-size: 3rem; margin-bottom: var(--space-sm);">⚠️</p>
+                        <h1 style="font-size: var(--font-size-xl); margin-bottom: var(--space-xs);">Invalid Request</h1>
+                        <p class="text-muted">No item ID was specified.</p>
+                        <a href="/browse.html?type=${type}" class="btn btn-primary" style="margin-top: var(--space-md);">Browse Items</a>
+                    </div>
+                `;
+                return;
+            }
+
+            try {
+                const endpoint = type === 'found' ? `/found-items/${id}` : `/lost-items/${id}`;
+                const res = await api.get(endpoint);
+                const item = res.item;
+
+                if (!item) {
+                    throw new Error('Item not found');
+                }
+
+                document.title = `${item.item_name} — CampusFind`;
+                document.getElementById('page-title').textContent = `${item.item_name} — CampusFind`;
+
+
+                const dateVal = type === 'found' ? item.date_found : item.date_lost;
+                const formattedDate = dateVal ? new Date(dateVal).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+
+                let badgeClass = 'badge-lost';
+                if (item.status === 'Found') badgeClass = 'badge-found';
+                else if (item.status === 'Claim Pending') badgeClass = 'badge-pending';
+                else if (item.status === 'Returned') badgeClass = 'badge-returned';
+
+                const photoHtml = item.photo_path 
+                    ? `<div class="item-detail-image-container"><img src="${escapeHtml(item.photo_path)}" alt="${escapeHtml(item.item_name)}" class="item-detail-image"></div>`
+                    : `<div class="item-detail-image-container"><div class="item-detail-placeholder" aria-hidden="true">📦</div></div>`;
+
+                let claimButtonHtml = '';
+                if (type === 'found' && item.status === 'Found') {
+                    claimButtonHtml = `
+                        <div style="margin-top: var(--space-md);">
+                            <button type="button" id="claim-btn" class="btn btn-primary btn-lg w-full">
+                                <span aria-hidden="true">🛡️</span> Claim This Item
+                            </button>
+                        </div>
+                    `;
+                }
+
+                container.innerHTML = `
+                    <div class="item-detail-grid">
+                        <div>
+                            ${photoHtml}
+                        </div>
+                        <div class="item-detail-info">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-md); flex-wrap: wrap;">
+                                <h1 id="item-heading" style="font-size: var(--font-size-2xl); color: var(--color-primary);">${escapeHtml(item.item_name)}</h1>
+                                <span class="badge ${badgeClass}" style="font-size: var(--font-size-sm); padding: 4px 12px;">${escapeHtml(item.status)}</span>
+                            </div>
+
+                            <div class="item-detail-meta-list">
+                                <div class="item-detail-meta-item">
+                                    <span aria-hidden="true">🏷️</span>
+                                    <strong>Category:</strong> <span>${escapeHtml(item.category_name || 'Uncategorized')}</span>
+                                </div>
+                                <div class="item-detail-meta-item">
+                                    <span aria-hidden="true">📍</span>
+                                    <strong>Location:</strong> <span>${escapeHtml(item.location_name || 'Unknown')}</span>
+                                </div>
+                                <div class="item-detail-meta-item">
+                                    <span aria-hidden="true">📅</span>
+                                    <strong>Date ${type === 'found' ? 'Found' : 'Lost'}:</strong> <span>${escapeHtml(formattedDate)}</span>
+                                </div>
+                                <div class="item-detail-meta-item">
+                                    <span aria-hidden="true">👤</span>
+                                    <strong>Reported By:</strong> <span>${escapeHtml(item.full_name || 'Campus Member')}</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h2 style="font-size: var(--font-size-base); font-weight: 600; margin-bottom: var(--space-xs);">Description</h2>
+                                <p class="text-muted" style="white-space: pre-wrap; line-height: 1.6;">${escapeHtml(item.description || 'No description provided.')}</p>
+                            </div>
+
+                            ${claimButtonHtml}
+                        </div>
+                    </div>
+                `;
+
+            } catch (err) {
+                console.error('Failed to load item:', err);
+                container.innerHTML = `
+                    <div class="empty-state" style="background: transparent; border: none; padding: var(--space-2xl);">
+                        <p aria-hidden="true" style="font-size: 3rem; margin-bottom: var(--space-sm);">🔍</p>
+                        <h1 style="font-size: var(--font-size-xl); margin-bottom: var(--space-xs);">Item Not Found</h1>
+                        <p class="text-muted">The item you are looking for does not exist or has been removed.</p>
+                        <a href="/browse.html?type=${type}" class="btn btn-primary" style="margin-top: var(--space-md);">Browse ${type === 'found' ? 'Found' : 'Lost'} Items</a>
+                    </div>
+                `;
+            }
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+        });
+    </script>
+</body>
+</html>

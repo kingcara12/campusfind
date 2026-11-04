@@ -19,7 +19,7 @@ const API_BASE = '/api';
 async function apiFetch(url, options = {}) {
   const fullUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
   
-  const defaultHeaders = {
+  const defaultHeaders = options._skipDefaultContentType ? {} : {
     'Content-Type': 'application/json',
     // Include credentials so session cookie is sent with cross-origin requests
     // (not needed for same-origin, but harmless)
@@ -120,7 +120,8 @@ api.upload = (url, formData) => {
   return apiFetch(url, {
     method: 'POST',
     body: formData,
-    headers: {}, // No Content-Type for FormData
+    headers: {},
+    _skipDefaultContentType: true,
   });
 };
 

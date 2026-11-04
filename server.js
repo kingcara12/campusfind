@@ -4,6 +4,8 @@ const path = require('path');
 const session = require('express-session');
 const pool = require('./config/db'); // Import the database connection pool
 const authRoutes = require('./routes/auth'); // Import auth routes
+const lookupsRoutes = require('./routes/lookups'); // Import lookups routes
+const itemsRoutes = require('./routes/items'); // Import items routes
 
 const app = express();
 const PORT = process.env.PORT || 3000; // Use port from .env or default to 3000
@@ -32,6 +34,10 @@ app.use(session({
 
 // Mount authentication and user routes under /api
 app.use('/api', authRoutes);
+// Mount public lookup routes under /api
+app.use('/api', lookupsRoutes);
+// Mount items routes under /api
+app.use('/api', itemsRoutes);
 
 // Basic API route to check server and database health.
 // GET /api/health
@@ -39,7 +45,7 @@ app.get('/api/health', async (req, resp, next) => {
     try {
         // Run a simple query to verify database connection through the pool.
         const [rows] = await pool.query('SELECT 1 as "status"');
-        
+
         // Respond with success and database status if the query works.
         resp.json({
             error: false,
@@ -47,13 +53,13 @@ app.get('/api/health', async (req, resp, next) => {
             database: 'online',
             db_check: rows[0].status === 1 ? 'OK' : 'FAIL'
         });
-        
+
     } catch (err) {
         // If an error occurs, send a success response indicating database issue.
         resp.json({
             error: true,
             msg: "System check failed.",
-            errors: [err.message], 
+            errors: [err.message],
             server: 'online',
             database: 'offline'
         });

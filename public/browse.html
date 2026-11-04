@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="page-title">Browse Items - CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="padding-top: var(--space-xl); padding-bottom: var(--space-2xl);">
+        <div class="browse-header">
+            <div>
+                <h1 id="browse-title" style="font-size: var(--font-size-2xl); color: var(--color-primary);">Browse Items</h1>
+                <p id="browse-subtitle" class="text-muted">Find lost belongings or view items found across campus.</p>
+            </div>
+            <div class="type-tabs" role="tablist" aria-label="Item Types">
+                <a href="/browse.html?type=lost" id="tab-lost" class="type-tab" role="tab" aria-selected="false">Lost Items</a>
+                <a href="/browse.html?type=found" id="tab-found" class="type-tab" role="tab" aria-selected="false">Found Items</a>
+            </div>
+        </div>
+
+        <section class="card filters-card" aria-labelledby="filters-heading">
+            <h2 id="filters-heading" class="visually-hidden">Filter Items</h2>
+            <form id="filter-form" class="filters-grid">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="search-input" class="form-label">Search</label>
+                    <input type="text" id="search-input" name="q" class="form-input" placeholder="Search name...">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="category-select" class="form-label">Category</label>
+                    <select id="category-select" name="category_id" class="form-select">
+                        <option value="">All Categories</option>
+                    </select>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="location-select" class="form-label">Location</label>
+                    <select id="location-select" name="location_id" class="form-select">
+                        <option value="">All Locations</option>
+                    </select>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="date-input" class="form-label">Date</label>
+                    <input type="date" id="date-input" name="date" class="form-input">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="status-select" class="form-label">Status</label>
+                    <select id="status-select" name="status" class="form-select">
+                        <option value="">All Statuses</option>
+                        <option value="Lost">Lost</option>
+                        <option value="Found">Found</option>
+                        <option value="Claim Pending">Claim Pending</option>
+                        <option value="Returned">Returned</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; gap: var(--space-sm);">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Filter</button>
+                    <button type="button" id="clear-btn" class="btn btn-secondary">Clear</button>
+                </div>
+            </form>
+        </section>
+
+        <section aria-labelledby="items-heading">
+            <h2 id="items-heading" class="visually-hidden">Items List</h2>
+            <div id="items-container" class="items-grid" aria-live="polite">
+                <div class="empty-state">
+                    <p class="text-muted">Loading items...</p>
+                </div>
+            </div>
+        </section>
+    </main>
+    <script src="/js/nav.js"></script>
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const itemType = urlParams.get('type') === 'found' ? 'found' : 'lost';
+            const isFound = itemType === 'found';
+
+            document.getElementById('page-title').textContent = isFound ? 'Browse Found Items - CampusFind' : 'Browse Lost Items - CampusFind';
+            document.getElementById('browse-title').textContent = isFound ? 'Browse Found Items' : 'Browse Lost Items';
+            document.getElementById('browse-subtitle').textContent = isFound 
+                ? 'Browse property found around campus waiting to be claimed.' 
+                : 'Browse items reported lost by community members.';
+
+            const tabLost = document.getElementById('tab-lost');
+            const tabFound = document.getElementById('tab-found');
+            if (isFound) {
+                tabFound.classList.add('active');
+                tabFound.setAttribute('aria-selected', 'true');
+            } else {
+                tabLost.classList.add('active');
+                tabLost.setAttribute('aria-selected', 'true');
+            }
+
+            document.getElementById('search-input').value = urlParams.get('q') || '';
+            document.getElementById('date-input').value = urlParams.get('date') || '';
+            document.getElementById('status-select').value = urlParams.get('status') || '';
+
+            try {
+                const [catRes, locRes] = await Promise.all([
+                    api.get('/categories'),
+                    api.get('/locations')
+                ]);
+
+                if (!catRes.error && catRes.categories) {
+                    const catSelect = document.getElementById('category-select');
+                    const currentCat = urlParams.get('category_id');
+                    catRes.categories.forEach(cat => {
+                        const opt = document.createElement('option');
+                        opt.value = cat.category_id;
+                        opt.textContent = cat.name;
+                        if (String(cat.category_id) === currentCat) opt.selected = true;
+                        catSelect.appendChild(opt);
+                    });
+                }
+
+                if (!locRes.error && locRes.locations) {
+                    const locSelect = document.getElementById('location-select');
+                    const currentLoc = urlParams.get('location_id');
+                    locRes.locations.forEach(loc => {
+                        const opt = document.createElement('option');
+                        opt.value = loc.location_id;
+                        opt.textContent = loc.location_name + (loc.building ? ' (' + loc.building + ')' : loc.area ? ' (' + loc.area + ')' : '');
+                        if (String(loc.location_id) === currentLoc) opt.selected = true;
+                        locSelect.appendChild(opt);
+                    });
+                }
+            } catch (err) {
+                console.error('Failed to load filters:', err);
+            }
+
+            async function fetchAndRenderItems() {
+                const container = document.getElementById('items-container');
+                container.innerHTML = `<div class="empty-state"><p class="text-muted">Loading items...</p></div>`;
+
+                const endpoint = isFound ? '/found-items' : '/lost-items';
+                const formData = new FormData(document.getElementById('filter-form'));
+                const queryParams = new URLSearchParams();
+                for (const [key, value] of formData.entries()) {
+                    if (value.trim() !== '') {
+                        queryParams.append(key, value.trim());
+                    }
+                }
+
+                const newUrl = `/browse.html?type=${itemType}${queryParams.toString() ? '&' + queryParams.toString() : ''}`;
+                window.history.replaceState({}, '', newUrl);
+
+                try {
+                    const res = await api.get(`${endpoint}${queryParams.toString() ? '?' + queryParams.toString() : ''}`);
+                    const items = res.items;
+
+                    if (!items || items.length === 0) {
+                        container.innerHTML = `
+                            <div class="empty-state">
+                                <p aria-hidden="true" style="font-size: 2.5rem; margin-bottom: var(--space-sm);">🔍</p>
+                                <h3 style="font-size: var(--font-size-lg); margin-bottom: var(--space-xs);">No items found</h3>
+                                <p class="text-muted">Try adjusting your search filters or check back later.</p>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    container.innerHTML = '';
+                    items.forEach(item => {
+                        const id = isFound ? item.found_id : item.lost_id;
+                        const dateVal = isFound ? item.date_found : item.date_lost;
+                        const formattedDate = dateVal ? new Date(dateVal).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+                        
+                        let badgeClass = 'badge-lost';
+                        if (item.status === 'Found') badgeClass = 'badge-found';
+                        else if (item.status === 'Claim Pending') badgeClass = 'badge-pending';
+                        else if (item.status === 'Returned') badgeClass = 'badge-returned';
+
+                        const card = document.createElement('a');
+                        card.className = 'card item-card';
+                        card.href = `/item.html?type=${itemType}&id=${id}`;
+
+                        const photoHtml = item.photo_path 
+                            ? `<img src="${escapeHtml(item.photo_path)}" alt="${escapeHtml(item.item_name)}" class="item-image" loading="lazy">`
+                            : `<div class="item-image-placeholder" aria-hidden="true">📦</div>`;
+
+                        card.innerHTML = `
+                            <div class="item-image-container">
+                                ${photoHtml}
+                            </div>
+                            <div class="item-content">
+                                <h3 class="item-title" title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)}</h3>
+                                <div class="item-meta">
+                                    <span aria-hidden="true">🏷️</span>
+                                    <span>${escapeHtml(item.category_name || 'Uncategorized')}</span>
+                                </div>
+                                <div class="item-meta">
+                                    <span aria-hidden="true">📍</span>
+                                    <span>${escapeHtml(item.location_name || 'Unknown Location')}</span>
+                                </div>
+                                <div class="item-footer">
+                                    <span class="item-meta" style="font-size: var(--font-size-xs);">
+                                        <span aria-hidden="true">📅</span> ${escapeHtml(formattedDate)}
+                                    </span>
+                                    <span class="badge ${badgeClass}">${escapeHtml(item.status)}</span>
+                                </div>
+                            </div>
+                        `;
+                        container.appendChild(card);
+                    });
+
+                } catch (err) {
+                    console.error('Failed to fetch items:', err);
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <p class="text-muted" role="alert">Failed to load items. Please try again later.</p>
+                        </div>
+                    `;
+                }
+            }
+
+            fetchAndRenderItems();
+
+            const filterForm = document.getElementById('filter-form');
+            filterForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                fetchAndRenderItems();
+            });
+
+            document.getElementById('clear-btn').addEventListener('click', () => {
+                filterForm.reset();
+                fetchAndRenderItems();
+            });
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+        });
+    </script>
+</body>
+</html>
+
+
