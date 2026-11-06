@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page Not Found — CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="display: flex; align-items: center; justify-content: center; min-height: calc(100vh - var(--header-height)); padding: var(--space-xl) var(--space-md);">
+        <section class="card text-center" aria-labelledby="not-found-title" style="max-width: 500px; width: 100%; padding: var(--space-2xl);">
+            <p aria-hidden="true" style="font-size: 4rem; margin-bottom: var(--space-md);">🔍❌</p>
+            <h1 id="not-found-title" class="card-title" style="font-size: var(--font-size-3xl); margin-bottom: var(--space-sm); color: var(--color-primary);">Page Not Found</h1>
+            <p class="card-body" style="font-size: var(--font-size-base); color: var(--text-secondary); margin-bottom: var(--space-xl);">Sorry, the page you are looking for does not exist or has been moved.</p>
+            <a href="/" class="btn btn-primary btn-lg">
+                <span aria-hidden="true">🏠</span> Back to Home
+            </a>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+</body>
+</html>

@@ -1,67 +1,198 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CampusFind — Campus Lost and Found System</title>
     <link rel="stylesheet" href="/css/style.css">
 </head>
-
 <body>
-    <!-- Site header: nav.js fills this with the navigation bar -->
     <header id="main-nav"></header>
-
-    <main class="container" style="padding-top: var(--space-2xl); padding-bottom: var(--space-2xl);">
-        <!-- Hero Section -->
+    <main class="container" style="padding-top: var(--space-xl); padding-bottom: var(--space-2xl);">
         <section class="card text-center" aria-labelledby="hero-title" style="padding: var(--space-2xl); max-width: 800px; margin: 0 auto;">
             <p aria-hidden="true" style="font-size: 3rem; margin-bottom: var(--space-md);">🎓🔍</p>
-            <h1 id="hero-title" class="card-title"
-                style="font-size: var(--font-size-3xl); margin-bottom: var(--space-md); color: var(--color-primary);">
-                Welcome to CampusFind
-            </h1>
-            <p class="card-body" style="font-size: var(--font-size-lg); margin-bottom: var(--space-xl);">
-                The official campus Lost and Found management system. Easily report lost items, browse found property,
-                and reconnect with your belongings.
-            </p>
+            <h1 id="hero-title" class="card-title" style="font-size: var(--font-size-3xl); margin-bottom: var(--space-md); color: var(--color-primary);">Welcome to CampusFind</h1>
+            <p class="card-body" style="font-size: var(--font-size-lg); margin-bottom: var(--space-xl);">The official campus Lost and Found management system. Easily report lost items, browse found property, and reconnect with your belongings.</p>
             <div style="display: flex; gap: var(--space-md); justify-content: center; flex-wrap: wrap;">
-                <a href="/browse.html" class="btn btn-primary btn-lg">
-                    <span aria-hidden="true">🔍</span> Browse Items
-                </a>
-                <a href="/report-lost.html" class="btn btn-secondary btn-lg">
-                    <span aria-hidden="true">➕</span> Report Lost Item
-                </a>
+                <a href="/browse.html" class="btn btn-primary btn-lg"><span aria-hidden="true">🔍</span> Browse All Items</a>
+                <button type="button" id="hero-report-lost" class="btn btn-secondary btn-lg"><span aria-hidden="true">➕</span> Report Lost Item</button>
+                <button type="button" id="hero-report-found" class="btn btn-secondary btn-lg"><span aria-hidden="true">📍</span> Report Found Item</button>
+            </div>
+        </section>
+        <section class="home-section search-box-card" aria-labelledby="search-section-title">
+            <h2 id="search-section-title" style="font-size: var(--font-size-lg); margin-bottom: var(--space-sm); color: var(--color-primary);">Quick Search</h2>
+            <form id="hero-search-form" class="search-form">
+                <select id="hero-search-type" class="search-toggle form-select">
+                    <option value="lost">Lost Items</option>
+                    <option value="found">Found Items</option>
+                </select>
+                <input type="text" id="hero-search-input" class="form-input search-input" placeholder="Search item name or description..." required>
+                <button type="submit" class="btn btn-primary">Search</button>
+            </form>
+        </section>
+        <section class="home-section" aria-labelledby="how-title">
+            <h2 id="how-title" style="font-size: var(--font-size-xl); margin-bottom: var(--space-md); color: var(--color-primary); text-align: center;">How It Works</h2>
+            <div class="steps-grid">
+                <div class="step-card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-xs);">📝</p>
+                    <h3 style="font-size: var(--font-size-base); font-weight: 600; margin-bottom: 4px;">1. Report</h3>
+                    <p style="font-size: var(--font-size-sm);" class="text-muted">Submit details and optional photos of lost or found items.</p>
+                </div>
+                <div class="step-card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-xs);">⚡</p>
+                    <h3 style="font-size: var(--font-size-base); font-weight: 600; margin-bottom: 4px;">2. Match</h3>
+                    <p style="font-size: var(--font-size-sm);" class="text-muted">Our community and search filters help connect reports.</p>
+                </div>
+                <div class="step-card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-xs);">🛡️</p>
+                    <h3 style="font-size: var(--font-size-base); font-weight: 600; margin-bottom: 4px;">3. Claim</h3>
+                    <p style="font-size: var(--font-size-sm);" class="text-muted">Provide private verification details to secure ownership.</p>
+                </div>
+                <div class="step-card">
+                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-xs);">🎉</p>
+                    <h3 style="font-size: var(--font-size-base); font-weight: 600; margin-bottom: 4px;">4. Return</h3>
+                    <p style="font-size: var(--font-size-sm);" class="text-muted">Reunite with your belongings safely on campus.</p>
+                </div>
             </div>
         </section>
 
-        <!-- Features: the heading is hidden visually but keeps the heading order h1 > h2 > h3 -->
-        <section aria-labelledby="features-title" style="margin-top: var(--space-2xl);">
-            <h2 id="features-title" class="visually-hidden">What CampusFind offers</h2>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-lg);">
-                <article class="card">
-                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-sm);">📋</p>
-                    <h3 class="card-title mb-2">Report &amp; Track</h3>
-                    <p class="card-body">Quickly log lost or found items with detailed descriptions, categories, and campus
-                        locations.</p>
-                </article>
-                <article class="card">
-                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-sm);">⚡</p>
-                    <h3 class="card-title mb-2">Smart Matching</h3>
-                    <p class="card-body">Our system automatically pairs lost items with found reports across campus.</p>
-                </article>
-                <article class="card">
-                    <p aria-hidden="true" style="font-size: 2rem; margin-bottom: var(--space-sm);">🛡️</p>
-                    <h3 class="card-title mb-2">Secure Claims</h3>
-                    <p class="card-body">Submit proof of ownership and securely claim your items through staff verification.
-                    </p>
-                </article>
+        <section class="home-section" aria-labelledby="recent-title">
+            <h2 id="recent-title" style="font-size: var(--font-size-xl); margin-bottom: var(--space-md); color: var(--color-primary); text-align: center;">Recently Reported Items</h2>
+            <div style="margin-bottom: var(--space-lg);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
+                    <h3 style="font-size: var(--font-size-lg); font-weight: 600;">Latest Lost Items</h3>
+                    <a href="/browse.html?type=lost" style="font-size: var(--font-size-sm); color: var(--color-info); text-decoration: none;">View all lost &rarr;</a>
+                </div>
+                <div id="recent-lost-container" class="recent-grid" aria-live="polite">
+                    <p class="text-muted">Loading latest lost items...</p>
+                </div>
+            </div>
+            <div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
+                    <h3 style="font-size: var(--font-size-lg); font-weight: 600;">Latest Found Items</h3>
+                    <a href="/browse.html?type=found" style="font-size: var(--font-size-sm); color: var(--color-info); text-decoration: none;">View all found &rarr;</a>
+                </div>
+                <div id="recent-found-container" class="recent-grid" aria-live="polite">
+                    <p class="text-muted">Loading latest found items...</p>
+                </div>
             </div>
         </section>
     </main>
-
-    <!-- Scripts -->
     <script src="/js/api.js"></script>
     <script src="/js/nav.js"></script>
-</body>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            let currentUser = null;
+            try {
+                const userRes = await api.getCurrentUser();
+                if (userRes && !userRes.error) {
+                    currentUser = userRes.user;
+                }
+            } catch (err) {}
 
+            const handleReportClick = (targetUrl) => {
+                if (currentUser) {
+                    window.location.href = targetUrl;
+                } else {
+                    window.location.href = '/login.html';
+                }
+            };
+
+            document.getElementById('hero-report-lost').addEventListener('click', () => {
+                handleReportClick('/report-lost.html');
+            });
+            document.getElementById('hero-report-found').addEventListener('click', () => {
+                handleReportClick('/report-found.html');
+            });
+
+            document.getElementById('hero-search-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const type = document.getElementById('hero-search-type').value;
+                const query = document.getElementById('hero-search-input').value.trim();
+                let url = `/browse.html?type=${type}`;
+                if (query) {
+                    url += `&q=${encodeURIComponent(query)}`;
+                }
+                window.location.href = url;
+            });
+
+
+            async function loadRecentItems() {
+                const lostContainer = document.getElementById('recent-lost-container');
+                const foundContainer = document.getElementById('recent-found-container');
+
+                try {
+                    const [lostRes, foundRes] = await Promise.all([
+                        api.get('/lost-items?limit=3'),
+                        api.get('/found-items?limit=3')
+                    ]);
+
+                    if (!lostRes.items || lostRes.items.length === 0) {
+                        lostContainer.innerHTML = `<p class="text-muted">No lost items reported yet.</p>`;
+                    } else {
+                        lostContainer.innerHTML = '';
+                        lostRes.items.forEach(item => {
+                            const photoHtml = item.photo_path
+                                ? `<img src="${escapeHtml(item.photo_path)}" alt="${escapeHtml(item.item_name)}" class="recent-img" loading="lazy">`
+                                : `<span style="font-size: 2rem;" aria-hidden="true">📦</span>`;
+
+                            const card = document.createElement('a');
+                            card.className = 'recent-card';
+                            card.href = `/item.html?type=lost&id=${item.lost_id}`;
+                            card.innerHTML = `
+                                <div class="recent-img-container">${photoHtml}</div>
+                                <div class="recent-content">
+                                    <h4 class="recent-title" title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)}</h4>
+                                    <div class="recent-meta"><span>🏷️</span> ${escapeHtml(item.category_name || 'General')}</div>
+                                    <div class="recent-meta"><span>📍</span> ${escapeHtml(item.location_name || 'Campus')}</div>
+                                </div>
+                            `;
+                            lostContainer.appendChild(card);
+                        });
+                    }
+
+                    if (!foundRes.items || foundRes.items.length === 0) {
+                        foundContainer.innerHTML = `<p class="text-muted">No found items reported yet.</p>`;
+                    } else {
+                        foundContainer.innerHTML = '';
+                        foundRes.items.forEach(item => {
+                            const photoHtml = item.photo_path
+                                ? `<img src="${escapeHtml(item.photo_path)}" alt="${escapeHtml(item.item_name)}" class="recent-img" loading="lazy">`
+                                : `<span style="font-size: 2rem;" aria-hidden="true">📦</span>`;
+
+                            const card = document.createElement('a');
+                            card.className = 'recent-card';
+                            card.href = `/item.html?type=found&id=${item.found_id}`;
+                            card.innerHTML = `
+                                <div class="recent-img-container">${photoHtml}</div>
+                                <div class="recent-content">
+                                    <h4 class="recent-title" title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)}</h4>
+                                    <div class="recent-meta"><span>🏷️</span> ${escapeHtml(item.category_name || 'General')}</div>
+                                    <div class="recent-meta"><span>📍</span> ${escapeHtml(item.location_name || 'Campus')}</div>
+                                </div>
+                            `;
+                            foundContainer.appendChild(card);
+                        });
+                    }
+
+                } catch (err) {
+                    console.error('Failed to load recent items:', err);
+                    lostContainer.innerHTML = `<p class="text-muted">Failed to load recent lost items.</p>`;
+                    foundContainer.innerHTML = `<p class="text-muted">Failed to load recent found items.</p>`;
+                }
+            }
+
+            loadRecentItems();
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+        });
+    </script>
+</body>
 </html>

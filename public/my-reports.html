@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Reports - CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container">
+        <section aria-labelledby="my-reports-heading">
+            <h1 id="my-reports-heading">My Reports</h1>
+            <p class="text-muted">View and manage your lost and found item reports.</p>
+
+            <div class="type-tabs" role="tablist" aria-label="Report Types" style="margin-top: var(--space-lg);">
+                <button id="tab-lost" class="type-tab" role="tab" aria-selected="true" aria-controls="panel-lost" tabindex="0">My Lost Reports</button>
+                <button id="tab-found" class="type-tab" role="tab" aria-selected="false" aria-controls="panel-found" tabindex="-1">My Found Reports</button>
+            </div>
+
+            <div id="panel-lost" role="tabpanel" aria-labelledby="tab-lost" style="margin-top: var(--space-lg);">
+                <div id="lost-reports-container" class="recent-grid" aria-live="polite"></div>
+                <div id="lost-empty-state" class="empty-state" hidden>
+                    <p>You haven't reported any lost items yet.</p>
+                    <a href="/report-lost.html" class="btn btn-primary" style="margin-top: var(--space-md);"><span aria-hidden="true">➕</span> Report a Lost Item</a>
+                </div>
+            </div>
+
+            <div id="panel-found" role="tabpanel" aria-labelledby="tab-found" hidden style="margin-top: var(--space-lg);">
+                <div id="found-reports-container" class="recent-grid" aria-live="polite"></div>
+                <div id="found-empty-state" class="empty-state" hidden>
+                    <p>You haven't reported any found items yet.</p>
+                    <a href="/report-found.html" class="btn btn-primary" style="margin-top: var(--space-md);"><span aria-hidden="true">📍</span> Report a Found Item</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Check authentication
+            const userRes = await api.getCurrentUser();
+            if (!userRes || userRes.error || !userRes.user) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            // Load reports
+            await loadReports();
+
+            // Tab switching logic
+            const tabLost = document.getElementById('tab-lost');
+            const tabFound = document.getElementById('tab-found');
+            const panelLost = document.getElementById('panel-lost');
+            const panelFound = document.getElementById('panel-found');
+
+            function showTab(tabName) {
+                if (tabName === 'lost') {
+                    tabLost.setAttribute('aria-selected', 'true');
+                    tabLost.setAttribute('tabindex', '0');
+                    tabFound.setAttribute('aria-selected', 'false');
+                    tabFound.setAttribute('tabindex', '-1');
+                    panelLost.hidden = false;
+                    panelFound.hidden = true;
+                } else {
+                    tabFound.setAttribute('aria-selected', 'true');
+                    tabFound.setAttribute('tabindex', '0');
+                    tabLost.setAttribute('aria-selected', 'false');
+                    tabLost.setAttribute('tabindex', '-1');
+                    panelFound.hidden = false;
+                    panelLost.hidden = true;
+                }
+            }
+
+            tabLost.addEventListener('click', () => showTab('lost'));
+            tabFound.addEventListener('click', () => showTab('found'));
+
+            tabLost.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    showTab('lost');
+                }
+            });
+            tabFound.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    showTab('found');
+                }
+            });
+
+            // Arrow key navigation between tabs
+            [tabLost, tabFound].forEach((tab, i, tabs) => {
+                tab.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        tabs[(i + 1) % tabs.length].focus();
+                    } else if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        tabs[(i - 1 + tabs.length) % tabs.length].focus();
+                    }
+                });
+            });
+        });
+
+        async function loadReports() {
+            try {
+                const res = await api.get('/users/me/reports');
+                if (res.error) {
+                    console.error('Failed to load reports:', res.msg);
+                    return;
+                }
+
+                renderReports('lost', res.lost || []);
+                renderReports('found', res.found || []);
+            } catch (err) {
+                console.error('Error loading reports:', err);
+            }
+        }
+
+        function renderReports(type, items) {
+            const container = document.getElementById(type + '-reports-container');
+            const emptyState = document.getElementById(type + '-empty-state');
+
+            if (!items.length) {
+                container.innerHTML = '';
+                emptyState.hidden = false;
+                return;
+            }
+
+            emptyState.hidden = true;
+            container.innerHTML = '';
+
+            items.forEach(item => {
+                const card = document.createElement('a');
+                card.className = 'card item-card';
+                card.href = '/item.html?type=' + type + '&id=' + (type === 'lost' ? item.lost_id : item.found_id);
+
+                const photoHtml = item.photo_path
+                    ? '<img src="' + escapeHtml(item.photo_path) + '" alt="" class="item-card-img">'
+                    : '<div class="item-card-placeholder" aria-hidden="true">📦</div>';
+
+                const statusClass = getStatusClass(item.status);
+                const dateLabel = type === 'lost' ? 'Date Lost' : 'Date Found';
+                const dateValue = item.date ? new Date(item.date).toLocaleDateString() : '—';
+
+                card.innerHTML = '\n                    <div class="item-card-img-container">' + photoHtml + '</div>\n                    <div class="item-card-body">\n                        <h3 class="item-card-title">' + escapeHtml(item.item_name) + '</h3>\n                        <dl class="item-card-meta">\n                            <dt>' + dateLabel + '</dt>\n                            <dd>' + escapeHtml(dateValue) + '</dd>\n                            <dt>Location</dt>\n                            <dd>' + escapeHtml(item.location_name || '—') + '</dd>\n                            <dt>Category</dt>\n                            <dd>' + escapeHtml(item.category_name || '—') + '</dd>\n                        </dl>\n                        <div class="item-card-footer">\n                            <span class="status-badge ' + statusClass + '">' + escapeHtml(item.status) + '</span>\n                        </div>\n                    </div>\n                ';
+
+                container.appendChild(card);
+            });
+        }
+
+        function getStatusClass(status) {
+            switch (status) {
+                case 'Lost': return 'status-lost';
+                case 'Found': return 'status-found';
+                case 'Claim Pending': return 'status-pending';
+                case 'Returned': return 'status-returned';
+                default: return '';
+            }
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replace(/&/g, '&')
+                .replace(/</g, '<')
+                .replace(/>/g, '>')
+                .replace(/"/g, '"')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>

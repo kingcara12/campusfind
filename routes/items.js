@@ -1,5 +1,3 @@
-const express = require('express');
-const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const fs = require('fs');
 const path = require('path');
@@ -54,7 +52,9 @@ const commonItemValidations = [
         })
 ];
 
-router.post(
+module.exports = function(app) {
+
+app.post(
     '/lost-items',
     requireLogin,
     handleUpload('photo'),
@@ -110,7 +110,7 @@ router.post(
     }
 );
 
-router.post(
+app.post(
     '/found-items',
     requireLogin,
     handleUpload('photo'),
@@ -175,6 +175,13 @@ router.post(
 function buildSearchConditions(query, tableAlias = 'li') {
     const conditions = [];
     const params = [];
+    let limit = null;
+    if (query.limit) {
+        const parsed = parseInt(query.limit, 10);
+        if (!isNaN(parsed) && parsed > 0) {
+            limit = Math.min(parsed, 12);
+        }
+    }
 
     // q: search in item_name and description
     if (query.q && query.q.trim()) {
@@ -217,16 +224,16 @@ function buildSearchConditions(query, tableAlias = 'li') {
         params.push(query.status);
     }
 
-    return { conditions, params };
+    return { conditions, params, limit };
 }
 
 /**
  * GET /api/lost-items
  * Public endpoint to list lost items with optional filters
  */
-router.get('/lost-items', async (req, res) => {
+app.get('/lost-items', async (req, res) => {
     try {
-        const { conditions, params } = buildSearchConditions(req.query, 'li');
+        const { conditions, params, limit } = buildSearchConditions(req.query, 'li');
 
         let sql = `
             SELECT
@@ -249,6 +256,9 @@ router.get('/lost-items', async (req, res) => {
         }
 
         sql += ` ORDER BY li.created_at DESC`;
+        if (limit) {
+            sql += ` LIMIT ${limit}`;
+        }
 
         const [rows] = await pool.query(sql, params);
 
@@ -263,9 +273,9 @@ router.get('/lost-items', async (req, res) => {
  * GET /api/found-items
  * Public endpoint to list found items with optional filters
  */
-router.get('/found-items', async (req, res) => {
+app.get('/found-items', async (req, res) => {
     try {
-        const { conditions, params } = buildSearchConditions(req.query, 'fi');
+        const { conditions, params, limit } = buildSearchConditions(req.query, 'fi');
 
         let sql = `
             SELECT
@@ -288,6 +298,9 @@ router.get('/found-items', async (req, res) => {
         }
 
         sql += ` ORDER BY fi.created_at DESC`;
+        if (limit) {
+            sql += ` LIMIT ${limit}`;
+        }
 
         const [rows] = await pool.query(sql, params);
 
@@ -302,7 +315,7 @@ router.get('/found-items', async (req, res) => {
  * GET /api/lost-items/:id
  * Public endpoint to get a single lost item by ID
  */
-router.get('/lost-items/:id', async (req, res) => {
+app.get('/lost-items/:id', async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         if (isNaN(id)) {
@@ -342,7 +355,7 @@ router.get('/lost-items/:id', async (req, res) => {
  * GET /api/found-items/:id
  * Public endpoint to get a single found item by ID
  */
-router.get('/found-items/:id', async (req, res) => {
+app.get('/found-items/:id', async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         if (isNaN(id)) {
@@ -378,6 +391,66 @@ router.get('/found-items/:id', async (req, res) => {
     }
 });
 
+/**
+ * GET /api/users/me/reports
+ * Returns the logged-in user's own lost and found reports
+ * Requires authentication
+ */
+app.get('/users/me/reports', requireLogin, async (req, res) => {
+    const userId = req.session.user_id;
+
+    try {
+        // Fetch user's lost items
+        const [lostRows] = await pool.query(
+            `SELECT
+                li.lost_id,
+                li.item_name,
+                li.date_lost AS date,
+                li.status,
+                li.photo_path,
+                li.created_at,
+                c.name AS category_name,
+                l.location_name
+            FROM Lost_Items li
+            LEFT JOIN Categories c ON li.category_id = c.category_id
+            LEFT JOIN Locations l ON li.location_id = l.location_id
+            WHERE li.user_id = ?
+            ORDER BY li.created_at DESC`,
+            [userId]
+        );
+
+        // Fetch user's found items (include private_detail for own reports)
+        const [foundRows] = await pool.query(
+            `SELECT
+                fi.found_id,
+                fi.item_name,
+                fi.date_found AS date,
+                fi.status,
+                fi.photo_path,
+                fi.created_at,
+                fi.private_detail,
+                c.name AS category_name,
+                l.location_name
+            FROM Found_Items fi
+            LEFT JOIN Categories c ON fi.category_id = c.category_id
+            LEFT JOIN Locations l ON fi.location_id = l.location_id
+            WHERE fi.user_id = ?
+            ORDER BY fi.created_at DESC`,
+            [userId]
+        );
+
+        return res.json({
+            error: false,
+            lost: lostRows,
+            found: foundRows
+        });
+    } catch (err) {
+        console.error('Get user reports error:', err);
+        return res.status(500).json({ error: true, msg: 'Internal server error.' });
+    }
+});
+
+app.all('/*splat', (req, res, next) => next());
+
 module.exports = router;
-
-
+};

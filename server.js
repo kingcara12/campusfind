@@ -32,12 +32,12 @@ app.use(session({
     }
 }));
 
-// Mount authentication and user routes under /api
-app.use('/api', authRoutes);
-// Mount public lookup routes under /api
-app.use('/api', lookupsRoutes);
-// Mount items routes under /api
-app.use('/api', itemsRoutes);
+// Register authentication and user routes
+authRoutes(app);
+// Register public lookup routes
+lookupsRoutes(app);
+// Register items routes
+itemsRoutes(app);
 
 // Basic API route to check server and database health.
 // GET /api/health
@@ -64,6 +64,17 @@ app.get('/api/health', async (req, resp, next) => {
             database: 'offline'
         });
     }
+});
+
+// 404 Unmatched Request Middleware (after all other routes, no wildcard path)
+app.use((req, res) => {
+    if (req.path.startsWith('/api/')) {
+        return res.status(404).json({
+            error: true,
+            msg: 'Route not found.'
+        });
+    }
+    return res.status(404).sendFile(path.join(__dirname, 'public', '404.html'));
 });
 
 // Start the Express server.

@@ -49,10 +49,12 @@
     </main>
 
     <script src="/js/api.js"></script>
+    <script src="/js/ui.js"></script>
     <script src="/js/nav.js"></script>
     <script>
         document.getElementById('login-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const form = document.getElementById('login-form');
             const emailInput = document.getElementById('email');
             const passwordInput = document.getElementById('password');
             const submitBtn = document.getElementById('submit-btn');
@@ -60,6 +62,7 @@
             const errorMessage = document.getElementById('error-message');
 
             errorAlert.style.display = 'none';
+            clearFormErrors(form);
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<span aria-hidden="true">⏳</span> Logging in...';
 
@@ -72,6 +75,9 @@
                 }
             } catch (err) {
                 console.error('Login error:', err);
+                if (err.data && err.data.errors) {
+                    showFormErrors(form, err.data.errors);
+                }
                 errorMessage.textContent = err.message || 'Invalid email or password.';
                 errorAlert.style.display = 'flex';
                 submitBtn.disabled = false;

@@ -67,6 +67,7 @@
     </main>
 
     <script src="/js/api.js"></script>
+    <script src="/js/ui.js"></script>
     <script src="/js/nav.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
@@ -139,6 +140,7 @@
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 feedback.innerHTML = '';
+                clearFormErrors(form);
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Submitting...';
 
@@ -147,11 +149,14 @@
                 try {
                     const res = await api.upload('/found-items', formData);
                     if (res && res.error) {
+                        if (res.errors && res.errors.length > 0) {
+                            showFormErrors(form, res.errors);
+                        }
                         let html = `<div class="alert alert-error" role="alert"><p><strong>${escapeHTML(res.msg || 'Submission failed')}</strong></p>`;
                         if (res.errors && res.errors.length > 0) {
                             html += '<ul>';
                             res.errors.forEach(err => {
-                                html += `<li>${escapeHTML(err.path || '')}: ${escapeHTML(err.msg)}</li>`;
+                                html += `<li>${escapeHTML(typeof err === 'object' ? (err.path + ': ' + err.msg) : err)}</li>`;
                             });
                             html += '</ul>';
                         }
@@ -167,7 +172,10 @@
                         submitBtn.textContent = 'Submit Found Report';
                     }
                 } catch (err) {
-                    feedback.innerHTML = `<div class="alert alert-error" role="alert"><p>An error occurred. Please try again.</p></div>`;
+                    if (err.data && err.data.errors) {
+                        showFormErrors(form, err.data.errors);
+                    }
+                    feedback.innerHTML = `<div class="alert alert-error" role="alert"><p>${escapeHTML(err.message || 'An error occurred. Please try again.')}</p></div>`;
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Submit Found Report';
                 }

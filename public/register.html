@@ -69,10 +69,12 @@
     </main>
 
     <script src="/js/api.js"></script>
+    <script src="/js/ui.js"></script>
     <script src="/js/nav.js"></script>
     <script>
         document.getElementById('register-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const form = document.getElementById('register-form');
             const fullNameInput = document.getElementById('full_name');
             const emailInput = document.getElementById('email');
             const userTypeInput = document.getElementById('user_type');
@@ -83,8 +85,17 @@
             const errorMessage = document.getElementById('error-message');
 
             errorAlert.style.display = 'none';
+            clearFormErrors(form);
 
             if (passwordInput.value !== confirmPasswordInput.value) {
+                confirmPasswordInput.classList.add('error');
+                let errEl = confirmPasswordInput.parentNode.querySelector('.form-error');
+                if (!errEl) {
+                    errEl = document.createElement('span');
+                    errEl.className = 'form-error';
+                    confirmPasswordInput.parentNode.appendChild(errEl);
+                }
+                errEl.textContent = 'Passwords do not match.';
                 errorMessage.textContent = 'Passwords do not match.';
                 errorAlert.style.display = 'flex';
                 confirmPasswordInput.focus();
@@ -108,6 +119,9 @@
                 }
             } catch (err) {
                 console.error('Registration error:', err);
+                if (err.data && err.data.errors) {
+                    showFormErrors(form, err.data.errors);
+                }
                 errorMessage.textContent = err.message || 'Registration failed.';
                 errorAlert.style.display = 'flex';
                 submitBtn.disabled = false;

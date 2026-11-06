@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile Settings - CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="display: flex; align-items: center; justify-content: center; min-height: calc(100vh - var(--header-height)); padding: var(--space-xl) var(--space-md);">
+        <section class="card" aria-labelledby="profile-title" style="width: 100%; max-width: 480px; padding: var(--space-xl);">
+            <header class="text-center mb-4">
+                <h1 id="profile-title" class="card-title" style="font-size: var(--font-size-2xl); color: var(--color-primary);">Profile Settings</h1>
+                <p style="color: var(--text-muted); font-size: var(--font-size-sm); margin-top: var(--space-xs);">Manage your account details and user type</p>
+            </header>
+
+            <div id="form-feedback" aria-live="polite" style="margin-bottom: var(--space-md);"></div>
+
+            <form id="profile-form">
+                <div class="form-group">
+                    <label for="email" class="form-label">Campus Email</label>
+                    <input type="email" id="email" class="form-input" disabled readonly>
+                    <small class="form-hint">Email address cannot be changed.</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="role" class="form-label">Account Role</label>
+                    <input type="text" id="role" class="form-input" disabled readonly>
+                    <small class="form-hint">Role is managed by system administrators.</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="full_name" class="form-label">Full Name *</label>
+                    <input type="text" id="full_name" name="full_name" class="form-input" required maxlength="100" placeholder="e.g. John Doe">
+                </div>
+
+                <div class="form-group mb-4">
+                    <label for="user_type" class="form-label">User Type *</label>
+                    <select id="user_type" name="user_type" class="form-select" required>
+                        <option value="student">Student</option>
+                        <option value="faculty">Faculty</option>
+                        <option value="staff">Staff</option>
+                    </select>
+                </div>
+
+                <button type="submit" id="submit-btn" class="btn btn-primary w-full btn-lg">
+                    <span aria-hidden="true">💾</span> Save Changes
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="/js/nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const feedback = document.getElementById('form-feedback');
+            const fullNameInput = document.getElementById('full_name');
+            const emailInput = document.getElementById('email');
+            const roleInput = document.getElementById('role');
+            const userTypeSelect = document.getElementById('user_type');
+            const form = document.getElementById('profile-form');
+            const submitBtn = document.getElementById('submit-btn');
+
+            try {
+                const userRes = await api.getCurrentUser();
+                if (!userRes || userRes.error || !userRes.user) {
+                    window.location.href = '/login.html';
+                    return;
+                }
+
+                const user = userRes.user;
+                emailInput.value = user.email || '';
+                roleInput.value = user.role || '';
+                fullNameInput.value = user.full_name || '';
+                userTypeSelect.value = user.user_type || 'student';
+            } catch (err) {
+                console.error('Failed to load profile:', err);
+                if (err.status === 401) {
+                    window.location.href = '/login.html';
+                } else {
+                    feedback.innerHTML = `<div class="alert alert-danger" role="alert"><p>Failed to load profile data.</p></div>`;
+                }
+            }
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                feedback.innerHTML = '';
+                clearFormErrors(form);
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span aria-hidden="true">⏳</span> Saving...';
+
+                try {
+                    const res = await api.put('/users/me', {
+                        full_name: fullNameInput.value.trim(),
+                        user_type: userTypeSelect.value
+                    });
+
+                    if (res && res.error) {
+                        if (res.errors && res.errors.length > 0) {
+                            showFormErrors(form, res.errors);
+                        }
+                        let html = `<div class="alert alert-danger" role="alert"><p><strong>${escapeHtml(res.msg || 'Update failed')}</strong></p>`;
+                        if (res.errors && res.errors.length > 0) {
+                            html += '<ul>';
+                            res.errors.forEach(err => {
+                                html += `<li>${escapeHtml(typeof err === 'object' ? (err.path + ': ' + err.msg) : err)}</li>`;
+                            });
+                            html += '</ul>';
+                        }
+                        html += '</div>';
+                        feedback.innerHTML = html;
+                    } else if (res && res.user) {
+                        feedback.innerHTML = `<div class="alert alert-success" role="alert"><p><strong>Profile updated successfully!</strong></p></div>`;
+                        if (window.Nav && typeof window.Nav.refreshNav === 'function') {
+                            window.Nav.refreshNav();
+                        }
+                    } else {
+                        feedback.innerHTML = `<div class="alert alert-danger" role="alert"><p>Unexpected response from server.</p></div>`;
+                    }
+                } catch (err) {
+                    if (err.data && err.data.errors) {
+                        showFormErrors(form, err.data.errors);
+                    }
+                    feedback.innerHTML = `<div class="alert alert-danger" role="alert"><p>${escapeHtml(err.message || 'An error occurred. Please try again.')}</p></div>`;
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<span aria-hidden="true">💾</span> Save Changes';
+                }
+            });
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+        });
+    </script>
+</body>
+</html>
