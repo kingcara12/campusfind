@@ -1,15 +1,7 @@
-/**
+﻿/**
  * CampusFind — Navigation Bar Builder
  * Dynamically builds the navigation bar based on auth state and role.
  * Depends on api.js (it must be loaded first so the global `api` exists).
- *
- * Semantic structure produced by this file:
- *   <header id="main-nav">            (container, created here if the page has none)
- *     <nav class="navbar">
- *       <ul class="navbar-menu"> <li><a>…</a></li> … </ul>
- *       <div class="navbar-mobile-menu"> <ul> … </ul> </div>
- *     </nav>
- *   </header>
  */
 
 const NAV_LINKS = {
@@ -26,6 +18,8 @@ const NAV_LINKS = {
     { href: '/report-lost.html', label: 'Report Lost', icon: '➕', class: 'btn-primary' },
     { href: '/report-found.html', label: 'Report Found', icon: '📍', class: 'btn-secondary' },
     { href: '/my-reports.html', label: 'My Reports', icon: '📂' },
+    { href: '/matches.html', label: 'Matches', icon: '🔗' },
+    { href: '/notifications.html', label: 'Notifications', icon: '🔔' },
   ],
   admin: [
     { href: '/', label: 'Home', icon: '🏠' },
@@ -34,14 +28,12 @@ const NAV_LINKS = {
     { href: '/report-lost.html', label: 'Report Lost', icon: '➕', class: 'btn-primary' },
     { href: '/report-found.html', label: 'Report Found', icon: '📍', class: 'btn-secondary' },
     { href: '/my-reports.html', label: 'My Reports', icon: '📂' },
+    { href: '/matches.html', label: 'Matches', icon: '🔗' },
+    { href: '/notifications.html', label: 'Notifications', icon: '🔔' },
     { href: '/admin.html', label: 'Dashboard', icon: '⚙️', class: 'btn-secondary' },
   ],
 };
 
-/**
- * Escape text before putting it inside innerHTML.
- * This prevents a user whose name contains HTML/JavaScript from running code in the page (XSS).
- */
 function escapeHtml(text) {
   return String(text ?? '')
     .replace(/&/g, '&amp;')
@@ -64,10 +56,6 @@ function getUserRole(user) {
   return 'user';
 }
 
-/**
- * The user button + dropdown list.
- * The emoji icons are decorative, so they are hidden from screen readers (aria-hidden).
- */
 function buildUserDropdown(initials, userName) {
   return `
     <button class="navbar-user-btn" aria-expanded="false" type="button">
@@ -86,20 +74,23 @@ function buildUserDropdown(initials, userName) {
 function buildNavHTML(role, user) {
   const links = NAV_LINKS[role] || NAV_LINKS.guest;
 
-  // The "active" highlight is added later by highlightActiveLink()
   const desktopLinks = links.map(link => {
     const classes = ['navbar-link'];
     if (link.class) classes.push(link.class);
+    if (link.href === '/notifications.html') {
+      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}<span id="nav-notif-badge" class="notification-badge" style="display: none;">0</span></a></li>`;
+    }
     return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}</a></li>`;
   }).join('');
 
-  // Guests get Login/Register as buttons at the bottom of the mobile menu,
-  // so leave them out of the plain link list to avoid showing them twice.
   const mobileList = role === 'guest' ? links.filter(link => !link.class) : links;
 
   const mobileLinks = mobileList.map(link => {
     const classes = ['navbar-link'];
     if (link.class && !['btn-primary', 'btn-secondary'].includes(link.class)) classes.push(link.class);
+    if (link.href === '/notifications.html') {
+      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}<span id="mobile-nav-notif-badge" class="notification-badge" style="display: none;">0</span></a></li>`;
+    }
     return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}</a></li>`;
   }).join('');
 
@@ -135,8 +126,31 @@ function buildNavHTML(role, user) {
   `;
 }
 
+let notifInterval = null;
+
+async function updateNotificationBadge() {
+  try {
+    const res = await api.get('/notifications');
+    if (!res.error) {
+      const count = res.unread_count || 0;
+      const badges = [document.getElementById('nav-notif-badge'), document.getElementById('mobile-nav-notif-badge')];
+      badges.forEach(badge => {
+        if (badge) {
+          if (count > 0) {
+            badge.textContent = count > 99 ? '99+' : count;
+            badge.style.display = 'inline-block';
+          } else {
+            badge.style.display = 'none';
+          }
+        }
+      });
+    }
+  } catch (err) {
+    // Suppress background poll errors
+  }
+}
+
 async function initNav() {
-  // The site header holds the navbar. If the page has no #main-nav, create a <header> for it.
   let navContainer = document.getElementById('main-nav');
   if (!navContainer) {
     navContainer = document.createElement('header');
@@ -148,43 +162,45 @@ async function initNav() {
   let role = 'guest';
 
   try {
-    // getCurrentUser() returns null when the visitor is not logged in (401)
     const response = await api.getCurrentUser();
     if (response && !response.error) {
       user = response.user || response;
       role = getUserRole(user);
     }
   } catch (err) {
-    console.warn('Failed to fetch current user:', err);
     role = 'guest';
   }
 
   navContainer.innerHTML = buildNavHTML(role, user);
   setupNavListeners();
+
+  if (role !== 'guest') {
+    await updateNotificationBadge();
+    if (notifInterval) clearInterval(notifInterval);
+    notifInterval = setInterval(updateNotificationBadge, 30000);
+  }
+
   return user;
 }
 
 function setupNavListeners() {
-  // ----- Mobile menu toggle -----
   const toggleBtn = document.querySelector('.navbar-toggle');
   const mobileMenu = document.getElementById('mobile-menu');
 
   if (toggleBtn && mobileMenu) {
-    toggleBtn.addEventListener('click', () => {
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const isOpen = mobileMenu.classList.toggle('open');
       toggleBtn.setAttribute('aria-expanded', isOpen);
-      toggleBtn.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
     });
 
-    // Close the mobile menu after choosing a link
-    mobileMenu.querySelectorAll('.navbar-link, .navbar-user-dropdown-item, .btn').forEach(link => {
+    mobileMenu.querySelectorAll('.navbar-link, .btn').forEach(link => {
       link.addEventListener('click', () => {
         mobileMenu.classList.remove('open');
         toggleBtn.setAttribute('aria-expanded', 'false');
       });
     });
 
-    // Close the mobile menu when clicking outside it
     document.addEventListener('click', (e) => {
       if (mobileMenu.classList.contains('open') &&
         !mobileMenu.contains(e.target) &&
@@ -195,7 +211,6 @@ function setupNavListeners() {
     });
   }
 
-  // ----- User dropdowns (desktop AND mobile each have one) -----
   const userMenus = document.querySelectorAll('.navbar-user');
 
   userMenus.forEach(menu => {
@@ -210,7 +225,6 @@ function setupNavListeners() {
     });
   });
 
-  // Click anywhere else closes every open dropdown
   document.addEventListener('click', (e) => {
     userMenus.forEach(menu => {
       const btn = menu.querySelector('.navbar-user-btn');
@@ -222,11 +236,11 @@ function setupNavListeners() {
     });
   });
 
-  // ----- Logout buttons -----
   document.querySelectorAll('.logout-btn').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       e.preventDefault();
       try {
+        if (notifInterval) clearInterval(notifInterval);
         await api.logout();
         window.location.href = '/login.html';
       } catch (err) {
@@ -239,10 +253,6 @@ function setupNavListeners() {
   highlightActiveLink();
 }
 
-/**
- * Marks the link for the current page.
- * Adds the "active" class (for styling) and aria-current="page" (for screen readers).
- */
 function markActive(link) {
   link.classList.add('active');
   link.setAttribute('aria-current', 'page');
@@ -261,7 +271,6 @@ function highlightActiveLink() {
       return;
     }
 
-    // browse.html is used for both lost and found, so compare the ?type= value too
     if (href.includes('browse.html')) {
       if (currentPath.includes('browse.html')) {
         const linkType = new URL(href, window.location.origin).searchParams.get('type');

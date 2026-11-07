@@ -4,8 +4,10 @@ const path = require('path');
 const pool = require('../config/db');
 const { requireLogin } = require('../middleware/auth');
 const { handleUpload } = require('../middleware/upload');
+const { findMatchesForLost, findMatchesForFound } = require('../services/matching');
 
 function cleanupFile(req) {
+
     if (req.file && req.file.path) {
         fs.unlink(req.file.path, (err) => {
             if (err) console.error('Failed to clean up orphan file:', err);
@@ -97,10 +99,17 @@ app.post(
                 [user_id, category_id, location_id, item_name, description || null, date_lost, photo_path]
             );
 
+            const newId = result.insertId;
+            try {
+                await findMatchesForLost(newId);
+            } catch (matchErr) {
+                console.error('Error running findMatchesForLost:', matchErr);
+            }
+
             return res.status(201).json({
                 error: false,
                 msg: 'Lost item reported successfully.',
-                lost_id: result.insertId
+                lost_id: newId
             });
         } catch (err) {
             cleanupFile(req);
@@ -156,10 +165,17 @@ app.post(
                 [user_id, category_id, location_id, item_name, description || null, private_detail || null, date_found, photo_path]
             );
 
+            const newId = result.insertId;
+            try {
+                await findMatchesForFound(newId);
+            } catch (matchErr) {
+                console.error('Error running findMatchesForFound:', matchErr);
+            }
+
             return res.status(201).json({
                 error: false,
                 msg: 'Found item reported successfully.',
-                found_id: result.insertId
+                found_id: newId
             });
         } catch (err) {
             cleanupFile(req);

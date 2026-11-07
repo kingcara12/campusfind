@@ -1,0 +1,165 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notifications — CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="padding-top: var(--space-xl); padding-bottom: var(--space-2xl);">
+        <section aria-labelledby="notifications-heading" style="margin-bottom: var(--space-xl);">
+            <header style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-sm);">
+                <h1 id="notifications-heading" style="font-size: var(--font-size-2xl); color: var(--color-primary);">Notifications</h1>
+                <button type="button" id="mark-all-btn" class="btn btn-secondary btn-sm" hidden>
+                    <span aria-hidden="true">✔️</span> Mark all as read
+                </button>
+            </header>
+            <p class="text-muted">Stay updated on possible matches and claim status updates.</p>
+        </section>
+
+        <section aria-labelledby="notifications-list-heading">
+            <h2 id="notifications-list-heading" class="visually-hidden">Notification List</h2>
+            <div id="notifications-container" class="notifications-list" aria-live="polite"></div>
+            <div id="empty-state" class="empty-state" hidden>
+                <p aria-hidden="true" style="font-size: 3rem; margin-bottom: var(--space-md);">🔔</p>
+                <h2 style="font-size: var(--font-size-xl); margin-bottom: var(--space-sm); color: var(--color-primary);">No notifications yet</h2>
+                <p class="text-muted">You're all caught up! Notifications will appear here when activity occurs.</p>
+            </div>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const userRes = await api.getCurrentUser();
+            if (!userRes || userRes.error || !userRes.user) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            await loadNotifications();
+
+            document.getElementById('mark-all-btn').addEventListener('click', async () => {
+                try {
+                    await api.patch('/notifications/read-all');
+                    await loadNotifications();
+                    if (window.Nav && window.Nav.refreshNav) {
+                        window.Nav.refreshNav();
+                    }
+                } catch (err) {
+                    console.error('Failed to mark all read:', err);
+                }
+            });
+        });
+
+        async function loadNotifications() {
+            const container = document.getElementById('notifications-container');
+            const emptyState = document.getElementById('empty-state');
+            const markAllBtn = document.getElementById('mark-all-btn');
+
+            try {
+                const res = await api.get('/notifications');
+                if (res.error) {
+                    container.innerHTML = '<p class="text-muted">Failed to load notifications.</p>';
+                    return;
+                }
+
+                const notifications = res.notifications || [];
+                const unreadCount = res.unread_count || 0;
+
+                if (unreadCount > 0) {
+                    markAllBtn.hidden = false;
+                } else {
+                    markAllBtn.hidden = true;
+                }
+
+                if (notifications.length === 0) {
+                    container.innerHTML = '';
+                    emptyState.hidden = false;
+                    return;
+                }
+
+                emptyState.hidden = true;
+                container.innerHTML = '';
+
+                notifications.forEach(notif => {
+                    const item = document.createElement('div');
+                    item.className = `notification-item ${notif.is_read ? '' : 'unread'}`;
+
+                    const icon = notif.type === 'match' ? '🔗' : notif.type === 'claim' ? '📋' : '📢';
+                    const timeStr = new Date(notif.created_at).toLocaleString();
+
+                    item.innerHTML = `
+                        <div class="notification-content" role="button" tabindex="0">
+                            <span class="notification-icon" aria-hidden="true">${icon}</span>
+                            <div class="notification-text">
+                                <p class="notification-message">${escapeHtml(notif.message)}</p>
+                                <time class="notification-time" datetime="${notif.created_at}">${timeStr}</time>
+                            </div>
+                        </div>
+                        <div class="notification-actions">
+                            ${!notif.is_read ? `<button type="button" class="btn btn-secondary btn-sm mark-read-btn" data-id="${notif.notification_id}">Mark Read</button>` : ''}
+                        </div>
+                    `;
+
+                    // Click notification behavior
+                    const contentEl = item.querySelector('.notification-content');
+                    contentEl.addEventListener('click', async () => {
+                        if (!notif.is_read) {
+                            try {
+                                await api.patch(`/notifications/${notif.notification_id}/read`);
+                            } catch (e) {
+                                console.error('Failed to mark read:', e);
+                            }
+                        }
+                        if (notif.type === 'match') {
+                            window.location.href = '/matches.html';
+                        } else {
+                            await loadNotifications();
+                            if (window.Nav && window.Nav.refreshNav) {
+                                window.Nav.refreshNav();
+                            }
+                        }
+                    });
+
+                    // Mark read button behavior
+                    const markBtn = item.querySelector('.mark-read-btn');
+                    if (markBtn) {
+                        markBtn.addEventListener('click', async (e) => {
+                            e.stopPropagation();
+                            try {
+                                await api.patch(`/notifications/${notif.notification_id}/read`);
+                                await loadNotifications();
+                                if (window.Nav && window.Nav.refreshNav) {
+                                    window.Nav.refreshNav();
+                                }
+                            } catch (err) {
+                                console.error('Failed to mark read:', err);
+                            }
+                        });
+                    }
+
+                    container.appendChild(item);
+                });
+
+            } catch (err) {
+                console.error('Error loading notifications:', err);
+                container.innerHTML = '<p class="text-muted">Failed to load notifications.</p>';
+            }
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>

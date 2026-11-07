@@ -6,6 +6,9 @@ const pool = require('./config/db'); // Import the database connection pool
 const authRoutes = require('./routes/auth'); // Import auth routes
 const lookupsRoutes = require('./routes/lookups'); // Import lookups routes
 const itemsRoutes = require('./routes/items'); // Import items routes
+const matchesRoutes = require('./routes/matches'); // Import matches routes
+const notificationsRoutes = require('./routes/notifications'); // Import notifications routes
+
 
 const app = express();
 const PORT = process.env.PORT || 3000; // Use port from .env or default to 3000
@@ -38,6 +41,11 @@ authRoutes(app);
 lookupsRoutes(app);
 // Register items routes
 itemsRoutes(app);
+// Register matches routes
+matchesRoutes(app);
+// Register notifications routes
+notificationsRoutes(app);
+
 
 // Basic API route to check server and database health.
 // GET /api/health

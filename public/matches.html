@@ -1,0 +1,150 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Possible Matches — CampusFind</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="padding-top: var(--space-xl); padding-bottom: var(--space-2xl);">
+        <section aria-labelledby="matches-heading" style="margin-bottom: var(--space-xl);">
+            <header style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-sm);">
+                <h1 id="matches-heading" style="font-size: var(--font-size-2xl); color: var(--color-primary);">Possible Matches</h1>
+            </header>
+            <p class="text-muted">Review potential matches for your lost items. Scores are calculated based on category, location, date, and keyword similarity.</p>
+        </section>
+
+        <section aria-labelledby="matches-list-heading">
+            <h2 id="matches-list-heading" class="visually-hidden">Match List</h2>
+            <div id="matches-container" class="matches-grid" aria-live="polite"></div>
+            <div id="empty-state" class="empty-state" hidden>
+                <p aria-hidden="true" style="font-size: 3rem; margin-bottom: var(--space-md);">🔍</p>
+                <h2 style="font-size: var(--font-size-xl); margin-bottom: var(--space-sm); color: var(--color-primary);">No possible matches yet</h2>
+                <p class="text-muted" style="max-width: 400px; margin: 0 auto;">When someone reports a found item that resembles your lost item, it will appear here automatically.</p>
+                <a href="/report-lost.html" class="btn btn-primary" style="margin-top: var(--space-md);"><span aria-hidden="true">➕</span> Report a Lost Item</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const userRes = await api.getCurrentUser();
+            if (!userRes || userRes.error || !userRes.user) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            await loadMatches();
+        });
+
+        async function loadMatches() {
+            const container = document.getElementById('matches-container');
+            const emptyState = document.getElementById('empty-state');
+
+            try {
+                const res = await api.get('/matches');
+                if (res.error) {
+                    container.innerHTML = '<p class="text-muted">Failed to load matches.</p>';
+                    return;
+                }
+
+                if (!res.matches || res.matches.length === 0) {
+                    container.innerHTML = '';
+                    emptyState.hidden = false;
+                    return;
+                }
+
+                emptyState.hidden = true;
+                container.innerHTML = '';
+
+                res.matches.forEach(match => {
+                    const card = document.createElement('article');
+                    card.className = 'match-card';
+
+                    const score = match.match_score;
+                    const isHighMatch = score >= 75;
+
+                    const lostPhotoHtml = `
+                        <div class="match-item-img">
+                            <span aria-hidden="true" class="match-placeholder">📋</span>
+                        </div>`;
+
+                    const foundPhotoHtml = match.found_photo_path
+                        ? `<div class="match-item-img"><img src="${escapeHtml(match.found_photo_path)}" alt="${escapeHtml(match.found_item_name)}" loading="lazy"></div>`
+                        : `<div class="match-item-img"><span aria-hidden="true" class="match-placeholder">📦</span></div>`;
+
+                    card.innerHTML = `
+                        <div class="match-header-row">
+                            <span class="match-score-text">Match Score: ${score}%</span>
+                            ${isHighMatch ? '<span class="match-high-label"><span aria-hidden="true">⭐</span> High Match</span>' : ''}
+                        </div>
+                        <div class="match-score-bar">
+                            <div class="match-score-fill" style="width: ${score}%;"></div>
+                        </div>
+
+                        <div class="match-body">
+                            <div class="match-side match-lost">
+                                <h3 class="match-side-title">Your Lost Item</h3>
+                                <div class="match-side-content">
+                                    ${lostPhotoHtml}
+                                    <div class="match-side-details">
+                                        <p class="match-item-name">${escapeHtml(match.lost_item_name)}</p>
+                                        <dl class="match-meta">
+                                            <dt>Match ID</dt>
+                                            <dd>#${match.match_id}</dd>
+                                        </dl>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="match-side match-found">
+                                <h3 class="match-side-title">Possible Found Item</h3>
+                                <div class="match-side-content">
+                                    ${foundPhotoHtml}
+                                    <div class="match-side-details">
+                                        <p class="match-item-name">${escapeHtml(match.found_item_name)}</p>
+                                        <dl class="match-meta">
+                                            <dt>Category</dt>
+                                            <dd>${escapeHtml(match.category_name || '—')}</dd>
+                                            <dt>Location</dt>
+                                            <dd>${escapeHtml(match.location_name || '—')}</dd>
+                                            <dt>Date Found</dt>
+                                            <dd>${escapeHtml(match.date_found ? new Date(match.date_found).toLocaleDateString() : '—')}</dd>
+                                        </dl>
+                                        <p class="match-description">${escapeHtml(match.found_description || 'No description provided.')}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="match-actions">
+                            <a href="/item.html?type=found&id=${match.found_id}" class="btn btn-primary">
+                                <span aria-hidden="true">👁️</span> View found item
+                            </a>
+                        </div>
+                    `;
+
+                    container.appendChild(card);
+                });
+            } catch (err) {
+                console.error('Error loading matches:', err);
+                container.innerHTML = '<p class="text-muted">Failed to load matches.</p>';
+            }
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
