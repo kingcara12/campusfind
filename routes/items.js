@@ -1,3 +1,5 @@
+const express = require('express');
+const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const fs = require('fs');
 const path = require('path');
@@ -54,9 +56,9 @@ const commonItemValidations = [
         })
 ];
 
-module.exports = function(app) {
 
-app.post(
+
+router.post(
     '/lost-items',
     requireLogin,
     handleUpload('photo'),
@@ -119,7 +121,7 @@ app.post(
     }
 );
 
-app.post(
+router.post(
     '/found-items',
     requireLogin,
     handleUpload('photo'),
@@ -247,7 +249,7 @@ function buildSearchConditions(query, tableAlias = 'li') {
  * GET /api/lost-items
  * Public endpoint to list lost items with optional filters
  */
-app.get('/lost-items', async (req, res) => {
+router.get('/lost-items', async (req, res) => {
     try {
         const { conditions, params, limit } = buildSearchConditions(req.query, 'li');
 
@@ -289,7 +291,7 @@ app.get('/lost-items', async (req, res) => {
  * GET /api/found-items
  * Public endpoint to list found items with optional filters
  */
-app.get('/found-items', async (req, res) => {
+router.get('/found-items', async (req, res) => {
     try {
         const { conditions, params, limit } = buildSearchConditions(req.query, 'fi');
 
@@ -331,7 +333,7 @@ app.get('/found-items', async (req, res) => {
  * GET /api/lost-items/:id
  * Public endpoint to get a single lost item by ID
  */
-app.get('/lost-items/:id', async (req, res) => {
+router.get('/lost-items/:id', async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         if (isNaN(id)) {
@@ -371,7 +373,7 @@ app.get('/lost-items/:id', async (req, res) => {
  * GET /api/found-items/:id
  * Public endpoint to get a single found item by ID
  */
-app.get('/found-items/:id', async (req, res) => {
+router.get('/found-items/:id', async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         if (isNaN(id)) {
@@ -412,7 +414,7 @@ app.get('/found-items/:id', async (req, res) => {
  * Returns the logged-in user's own lost and found reports
  * Requires authentication
  */
-app.get('/users/me/reports', requireLogin, async (req, res) => {
+router.get('/users/me/reports', requireLogin, async (req, res) => {
     const userId = req.session.user_id;
 
     try {
@@ -466,7 +468,6 @@ app.get('/users/me/reports', requireLogin, async (req, res) => {
     }
 });
 
-app.all('/*splat', (req, res, next) => next());
+router.all('/*splat', (req, res, next) => next());
 
 module.exports = router;
-};

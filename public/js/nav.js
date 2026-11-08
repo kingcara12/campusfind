@@ -1,7 +1,5 @@
-﻿/**
+/**
  * CampusFind — Navigation Bar Builder
- * Dynamically builds the navigation bar based on auth state and role.
- * Depends on api.js (it must be loaded first so the global `api` exists).
  */
 
 const NAV_LINKS = {
@@ -18,6 +16,7 @@ const NAV_LINKS = {
     { href: '/report-lost.html', label: 'Report Lost', icon: '➕', class: 'btn-primary' },
     { href: '/report-found.html', label: 'Report Found', icon: '📍', class: 'btn-secondary' },
     { href: '/my-reports.html', label: 'My Reports', icon: '📂' },
+    { href: '/my-claims.html', label: 'My Claims', icon: '📋' },
     { href: '/matches.html', label: 'Matches', icon: '🔗' },
     { href: '/notifications.html', label: 'Notifications', icon: '🔔' },
   ],
@@ -25,9 +24,9 @@ const NAV_LINKS = {
     { href: '/', label: 'Home', icon: '🏠' },
     { href: '/browse.html?type=lost', label: 'Browse Lost', icon: '📋' },
     { href: '/browse.html?type=found', label: 'Browse Found', icon: '📦' },
-    { href: '/report-lost.html', label: 'Report Lost', icon: '➕', class: 'btn-primary' },
-    { href: '/report-found.html', label: 'Report Found', icon: '📍', class: 'btn-secondary' },
+    { href: '/admin-claims.html', label: 'Claim Review', icon: '⚖️', class: 'btn-primary' },
     { href: '/my-reports.html', label: 'My Reports', icon: '📂' },
+    { href: '/my-claims.html', label: 'My Claims', icon: '📋' },
     { href: '/matches.html', label: 'Matches', icon: '🔗' },
     { href: '/notifications.html', label: 'Notifications', icon: '🔔' },
     { href: '/admin.html', label: 'Dashboard', icon: '⚙️', class: 'btn-secondary' },
@@ -40,7 +39,7 @@ function escapeHtml(text) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/'/g, '&#039;');
 }
 
 function getInitials(name) {
@@ -78,49 +77,64 @@ function buildNavHTML(role, user) {
     const classes = ['navbar-link'];
     if (link.class) classes.push(link.class);
     if (link.href === '/notifications.html') {
-      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}<span id="nav-notif-badge" class="notification-badge" style="display: none;">0</span></a></li>`;
+      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}<span class="notification-badge" id="nav-notif-badge" hidden>0</span></a></li>`;
     }
-    return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}</a></li>`;
+    return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}</a></li>`;
   }).join('');
 
-  const mobileList = role === 'guest' ? links.filter(link => !link.class) : links;
-
-  const mobileLinks = mobileList.map(link => {
+  const mobileLinks = links.map(link => {
     const classes = ['navbar-link'];
-    if (link.class && !['btn-primary', 'btn-secondary'].includes(link.class)) classes.push(link.class);
+    if (link.class) classes.push(link.class);
     if (link.href === '/notifications.html') {
-      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}<span id="mobile-nav-notif-badge" class="notification-badge" style="display: none;">0</span></a></li>`;
+      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}<span class="notification-badge" id="mobile-notif-badge" hidden>0</span></a></li>`;
     }
-    return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${link.label}</a></li>`;
+    return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}</a></li>`;
   }).join('');
 
-  let userSection = '';
-  let mobileUserSection = '';
+  const userSectionDesktop = user ? `
+    <div class="navbar-user desktop-only">
+      ${buildUserDropdown(getInitials(user.full_name), escapeHtml(user.full_name))}
+    </div>
+  ` : '';
 
-  if (role !== 'guest') {
-    const initials = escapeHtml(getInitials(user?.full_name));
-    const userName = escapeHtml(user?.full_name || 'User');
-
-    userSection = `<li class="navbar-user">${buildUserDropdown(initials, userName)}</li>`;
-    mobileUserSection = `<li class="navbar-user">${buildUserDropdown(initials, userName)}</li>`;
-  } else {
-    mobileUserSection = `
-      <li class="navbar-mobile-auth">
-        <a href="/login.html" class="btn btn-primary w-full"><span aria-hidden="true">🔐</span> Login</a>
-        <a href="/register.html" class="btn btn-secondary w-full"><span aria-hidden="true">📝</span> Register</a>
-      </li>
-    `;
-  }
+  const userSectionMobile = user ? `
+    <div class="navbar-user mobile-only" style="padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--border-light);">
+      <div style="display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-sm);">
+        <span class="navbar-user-avatar" aria-hidden="true">${getInitials(user.full_name)}</span>
+        <strong>${escapeHtml(user.full_name)}</strong>
+      </div>
+      <ul style="list-style: none; display: flex; flex-direction: column; gap: var(--space-xs);">
+        <li><a href="/profile.html" class="navbar-link"><span aria-hidden="true">👤</span> Profile</a></li>
+        <li><button class="navbar-link logout-btn" type="button" style="background: none; border: none; width: 100%; text-align: left; cursor: pointer; font: inherit;"><span aria-hidden="true">🚪</span> Logout</button></li>
+      </ul>
+    </div>
+  ` : '';
 
   return `
-    <nav class="navbar" aria-label="Main navigation">
-      <div class="navbar-container">
-        <a href="/" class="navbar-brand"><span class="navbar-brand-icon" aria-hidden="true">CF</span><span>CampusFind</span></a>
-        <ul class="navbar-menu">${desktopLinks}${userSection}</ul>
-        <button class="navbar-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-menu" type="button"><span class="navbar-toggle-line"></span><span class="navbar-toggle-line"></span><span class="navbar-toggle-line"></span></button>
+    <nav class="navbar" aria-label="Main Navigation">
+      <div class="container navbar-container">
+        <a href="/" class="navbar-brand">
+          <span class="navbar-brand-icon" aria-hidden="true">CF</span>
+          <span>CampusFind</span>
+        </a>
+
+        <ul class="navbar-menu desktop-only">
+          ${desktopLinks}
+        </ul>
+
+        <div style="display: flex; align-items: center; gap: var(--space-sm);">
+          ${userSectionDesktop}
+          <button class="navbar-toggle mobile-only" aria-expanded="false" aria-controls="mobile-menu" aria-label="Toggle navigation menu" type="button">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+        </div>
       </div>
-      <div class="navbar-mobile-menu" id="mobile-menu">
-        <ul class="navbar-menu">${mobileLinks}${mobileUserSection}</ul>
+
+      <div id="mobile-menu" class="navbar-mobile-menu">
+        <ul class="navbar-menu">
+          ${mobileLinks}
+        </ul>
+        ${userSectionMobile}
       </div>
     </nav>
   `;
@@ -131,59 +145,44 @@ let notifInterval = null;
 async function updateNotificationBadge() {
   try {
     const res = await api.get('/notifications');
-    if (!res.error) {
-      const count = res.unread_count || 0;
-      const badges = [document.getElementById('nav-notif-badge'), document.getElementById('mobile-nav-notif-badge')];
-      badges.forEach(badge => {
+    if (!res.error && typeof res.unread_count === 'number') {
+      const count = res.unread_count;
+      ['nav-notif-badge', 'mobile-notif-badge'].forEach(id => {
+        const badge = document.getElementById(id);
         if (badge) {
           if (count > 0) {
             badge.textContent = count > 99 ? '99+' : count;
-            badge.style.display = 'inline-block';
+            badge.hidden = false;
           } else {
-            badge.style.display = 'none';
+            badge.hidden = true;
           }
         }
       });
     }
-  } catch (err) {
-    // Suppress background poll errors
-  }
+  } catch (err) {}
 }
 
 async function initNav() {
-  let navContainer = document.getElementById('main-nav');
-  if (!navContainer) {
-    navContainer = document.createElement('header');
-    navContainer.id = 'main-nav';
-    document.body.insertBefore(navContainer, document.body.firstChild);
-  }
+  const navContainer = document.getElementById('main-nav');
+  if (!navContainer) return;
 
-  let user = null;
-  let role = 'guest';
-
+  let currentUser = null;
   try {
-    const response = await api.getCurrentUser();
-    if (response && !response.error) {
-      user = response.user || response;
-      role = getUserRole(user);
+    const userRes = await api.getCurrentUser();
+    if (userRes && !userRes.error) {
+      currentUser = userRes.user;
     }
-  } catch (err) {
-    role = 'guest';
-  }
+  } catch (err) {}
 
-  navContainer.innerHTML = buildNavHTML(role, user);
-  setupNavListeners();
+  const role = getUserRole(currentUser);
+  navContainer.innerHTML = buildNavHTML(role, currentUser);
 
-  if (role !== 'guest') {
-    await updateNotificationBadge();
+  if (currentUser) {
+    updateNotificationBadge();
     if (notifInterval) clearInterval(notifInterval);
     notifInterval = setInterval(updateNotificationBadge, 30000);
   }
 
-  return user;
-}
-
-function setupNavListeners() {
   const toggleBtn = document.querySelector('.navbar-toggle');
   const mobileMenu = document.getElementById('mobile-menu');
 
@@ -244,7 +243,6 @@ function setupNavListeners() {
         await api.logout();
         window.location.href = '/login.html';
       } catch (err) {
-        console.error('Logout failed:', err);
         alert('Logout failed. Please try again.');
       }
     });
@@ -297,3 +295,5 @@ if (document.readyState === 'loading') {
 }
 
 window.Nav = { initNav, refreshNav };
+
+

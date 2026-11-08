@@ -118,6 +118,18 @@
                         }
                         if (notif.type === 'match') {
                             window.location.href = '/matches.html';
+                        } else if (notif.type === 'claim') {
+                            try {
+                                const userRes = await api.getCurrentUser();
+                                const currentUser = userRes?.user;
+                                if (currentUser?.role === 'admin') {
+                                    window.location.href = '/admin-claims.html';
+                                } else {
+                                    window.location.href = '/my-claims.html';
+                                }
+                            } catch (err) {
+                                window.location.href = '/my-claims.html';
+                            }
                         } else {
                             await loadNotifications();
                             if (window.Nav && window.Nav.refreshNav) {

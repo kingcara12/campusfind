@@ -8,6 +8,8 @@ const lookupsRoutes = require('./routes/lookups'); // Import lookups routes
 const itemsRoutes = require('./routes/items'); // Import items routes
 const matchesRoutes = require('./routes/matches'); // Import matches routes
 const notificationsRoutes = require('./routes/notifications'); // Import notifications routes
+const claimsRoutes = require('./routes/claims'); // Import claims routes
+const adminRoutes = require('./routes/admin'); // Import admin routes
 
 
 const app = express();
@@ -40,11 +42,15 @@ authRoutes(app);
 // Register public lookup routes
 lookupsRoutes(app);
 // Register items routes
-itemsRoutes(app);
+app.use('/api', itemsRoutes);
 // Register matches routes
 matchesRoutes(app);
 // Register notifications routes
 notificationsRoutes(app);
+// Register claims routes
+claimsRoutes(app);
+// Register admin routes
+adminRoutes(app);
 
 
 // Basic API route to check server and database health.

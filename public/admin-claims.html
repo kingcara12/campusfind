@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claim Review — CampusFind Admin</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header id="main-nav"></header>
+
+    <main class="container" style="padding-top: var(--space-xl); padding-bottom: var(--space-2xl);">
+        <section aria-labelledby="admin-claims-heading" style="margin-bottom: var(--space-xl);">
+            <h1 id="admin-claims-heading" style="font-size: var(--font-size-2xl); color: var(--color-primary);">Claim Review Dashboard</h1>
+            <p class="text-muted">Review, approve, or reject item claims submitted by campus members.</p>
+        </section>
+
+        <div id="alert-container" aria-live="polite" style="margin-bottom: var(--space-md);"></div>
+
+        <section aria-labelledby="claims-tabs-heading">
+            <h2 id="claims-tabs-heading" class="visually-hidden">Claims by Status</h2>
+            
+            <div class="type-tabs" role="tablist" aria-label="Claim Statuses">
+                <button id="tab-pending" class="type-tab" role="tab" aria-selected="true" aria-controls="panel-pending" tabindex="0">Pending Claims</button>
+                <button id="tab-approved" class="type-tab" role="tab" aria-selected="false" aria-controls="panel-approved" tabindex="-1">Approved Claims</button>
+                <button id="tab-rejected" class="type-tab" role="tab" aria-selected="false" aria-controls="panel-rejected" tabindex="-1">Rejected Claims</button>
+            </div>
+
+            <!-- Pending Panel -->
+            <div id="panel-pending" role="tabpanel" aria-labelledby="tab-pending" style="margin-top: var(--space-lg);">
+                <div id="claims-pending-container" class="admin-claims-grid" aria-live="polite">
+                    <p class="text-muted">Loading pending claims...</p>
+                </div>
+                <div id="pending-empty" class="empty-state" hidden>
+                    <h2>No Pending Claims</h2>
+                    <p class="text-muted">All claims have been reviewed.</p>
+                </div>
+            </div>
+
+            <!-- Approved Panel -->
+            <div id="panel-approved" role="tabpanel" aria-labelledby="tab-approved" hidden style="margin-top: var(--space-lg);">
+                <div id="claims-approved-container" class="admin-claims-grid" aria-live="polite"></div>
+                <div id="approved-empty" class="empty-state" hidden>
+                    <h2>No Approved Claims</h2>
+                    <p class="text-muted">There are no approved claims to display.</p>
+                </div>
+            </div>
+
+            <!-- Rejected Panel -->
+            <div id="panel-rejected" role="tabpanel" aria-labelledby="tab-rejected" hidden style="margin-top: var(--space-lg);">
+                <div id="claims-rejected-container" class="admin-claims-grid" aria-live="polite"></div>
+                <div id="rejected-empty" class="empty-state" hidden>
+                    <h2>No Rejected Claims</h2>
+                    <p class="text-muted">There are no rejected claims to display.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const userRes = await api.getCurrentUser();
+                if (!userRes || !userRes.user || userRes.user.role !== 'admin') {
+                    window.location.href = userRes?.user ? '/' : '/login.html';
+                    return;
+                }
+            } catch (err) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            const tabs = [
+                { tab: document.getElementById('tab-pending'), panel: document.getElementById('panel-pending'), status: 'Pending' },
+                { tab: document.getElementById('tab-approved'), panel: document.getElementById('panel-approved'), status: 'Approved' },
+                { tab: document.getElementById('tab-rejected'), panel: document.getElementById('panel-rejected'), status: 'Rejected' },
+            ];
+
+            tabs.forEach(t => {
+                t.tab.addEventListener('click', () => {
+                    tabs.forEach(other => {
+                        other.tab.setAttribute('aria-selected', 'false');
+                        other.panel.hidden = true;
+                    });
+                    t.tab.setAttribute('aria-selected', 'true');
+                    t.panel.hidden = false;
+                    loadClaimsForStatus(t.status);
+                });
+            });
+
+            await loadAllClaims();
+        });
+
+        async function loadAllClaims() {
+            try {
+                const res = await api.get('/admin/claims');
+                if (res.error) throw new Error(res.msg);
+                const claims = res.claims || [];
+                renderClaims('Pending', claims.filter(c => c.status === 'Pending'));
+                renderClaims('Approved', claims.filter(c => c.status === 'Approved'));
+                renderClaims('Rejected', claims.filter(c => c.status === 'Rejected'));
+            } catch (err) {
+                console.error(err);
+                showAlert('Failed to load claims.', 'error');
+            }
+        }
+
+        async function loadClaimsForStatus(status) {
+            try {
+                const res = await api.get(`/admin/claims?status=${status}`);
+                if (res.error) throw new Error(res.msg);
+                renderClaims(status, res.claims || []);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function renderClaims(status, claims) {
+            const containerId = status === 'Pending' ? 'claims-pending-container' : (status === 'Approved' ? 'claims-approved-container' : 'claims-rejected-container');
+            const emptyId = status === 'Pending' ? 'pending-empty' : (status === 'Approved' ? 'approved-empty' : 'rejected-empty');
+            const container = document.getElementById(containerId);
+            const emptyState = document.getElementById(emptyId);
+
+            if (!claims.length) {
+                container.innerHTML = '';
+                emptyState.hidden = false;
+                return;
+            }
+
+            emptyState.hidden = true;
+            container.innerHTML = '';
+
+            claims.forEach(claim => {
+                const card = document.createElement('article');
+                card.className = 'card admin-claim-card';
+
+                const photoHtml = claim.photo_path
+                    ? `<div class="admin-claim-img"><img src="${escapeHtml(claim.photo_path)}" alt=""></div>`
+                    : `<div class="admin-claim-img placeholder" aria-hidden="true">📦</div>`;
+
+                const dateFound = claim.date_found ? new Date(claim.date_found).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+                const createdAt = claim.created_at ? new Date(claim.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+
+                card.innerHTML = `
+                    <div class="admin-claim-left">
+                        <div class="admin-claim-header">
+                            <h3 class="admin-claim-title">${escapeHtml(claim.item_name)}</h3>
+                            <span class="status-badge ${getStatusBadgeClass(claim.status)}">${escapeHtml(claim.status)}</span>
+                        </div>
+                        ${photoHtml}
+                        <dl class="admin-claim-meta">
+                            <dt>Category</dt>
+                            <dd>${escapeHtml(claim.category_name || '—')}</dd>
+                            <dt>Location</dt>
+                            <dd>${escapeHtml(claim.location_name || '—')}</dd>
+                            <dt>Date Found</dt>
+                            <dd>${escapeHtml(dateFound)}</dd>
+                        </dl>
+                        <div class="admin-claim-desc">
+                            <h4>Item Description</h4>
+                            <p>${escapeHtml(claim.description || 'No description provided.')}</p>
+                        </div>
+                        <div class="private-detail-box">
+                            <strong>Private detail (admin only)</strong>
+                            <p>${escapeHtml(claim.private_detail || 'No private verification details provided.')}</p>
+                        </div>
+                    </div>
+
+                    <div class="admin-claim-right">
+                        <div class="claimant-section">
+                            <h4>Claimant Information</h4>
+                            <p><strong>Name:</strong> ${escapeHtml(claim.claimant_name)}</p>
+                            <p><strong>Email:</strong> ${escapeHtml(claim.claimant_email)}</p>
+                            <p><strong>User Type:</strong> ${escapeHtml(claim.claimant_user_type)}</p>
+                            <p><strong>Submitted:</strong> ${escapeHtml(createdAt)}</p>
+                        </div>
+
+                        <div class="proof-section">
+                            <h4>Proof of Ownership</h4>
+                            <p>${escapeHtml(claim.proof_description)}</p>
+                        </div>
+
+                        ${claim.admin_remarks ? `
+                            <div class="remarks-section">
+                                <h4>Admin Remarks (${escapeHtml(claim.status)})</h4>
+                                <p>${escapeHtml(claim.admin_remarks)}</p>
+                            </div>
+                        ` : ''}
+
+                        ${claim.status === 'Pending' ? `
+                            <div class="admin-action-box">
+                                <div class="form-group" style="margin-bottom: var(--space-sm);">
+                                    <label for="remarks-${claim.claim_id}">Admin Remarks (Required for Reject)</label>
+                                    <textarea id="remarks-${claim.claim_id}" rows="3" placeholder="Enter remarks..." style="width: 100%; padding: var(--space-sm); border: 1px solid var(--border-light); border-radius: var(--radius-md); font-family: inherit;"></textarea>
+                                </div>
+                                <div style="display: flex; gap: var(--space-sm);">
+                                    <button type="button" class="btn btn-success approve-btn" data-id="${claim.claim_id}">Approve Claim</button>
+                                    <button type="button" class="btn btn-danger reject-btn" data-id="${claim.claim_id}">Reject Claim</button>
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+
+
+                if (claim.status === 'Pending') {
+                    const approveBtn = card.querySelector('.approve-btn');
+                    const rejectBtn = card.querySelector('.reject-btn');
+                    const remarksInput = card.querySelector(`#remarks-${claim.claim_id}`);
+
+                    approveBtn.addEventListener('click', () => {
+                        const remarks = remarksInput.value.trim();
+                        if (confirm('Are you sure you want to approve this claim?')) {
+                            processClaim(claim.claim_id, 'approve', remarks);
+                        }
+                    });
+
+                    rejectBtn.addEventListener('click', () => {
+                        const remarks = remarksInput.value.trim();
+                        if (remarks.length < 3) {
+                            alert('Admin remarks of at least 3 characters are required when rejecting a claim.');
+                            remarksInput.focus();
+                            return;
+                        }
+                        if (confirm('Are you sure you want to reject this claim?')) {
+                            processClaim(claim.claim_id, 'reject', remarks);
+                        }
+                    });
+                }
+
+                container.appendChild(card);
+            });
+        }
+
+        async function processClaim(claimId, action, remarks) {
+            try {
+                const res = await api.patch(`/admin/claims/${claimId}`, {
+                    action: action,
+                    admin_remarks: remarks
+                });
+
+                if (res.error) throw new Error(res.msg);
+
+                showAlert(res.msg || `Claim successfully ${action === 'approve' ? 'approved' : 'rejected'}.`, 'success');
+                await loadAllClaims();
+            } catch (err) {
+                console.error('Process claim error:', err);
+                showAlert(err.message || 'Failed to process claim.', 'error');
+            }
+        }
+
+        function getStatusBadgeClass(status) {
+            switch (status) {
+                case 'Pending': return 'status-pending';
+                case 'Approved': return 'status-approved';
+                case 'Rejected': return 'status-rejected';
+                default: return '';
+            }
+        }
+
+        function showAlert(message, type) {
+            const container = document.getElementById('alert-container');
+            const alertClass = type === 'success' ? 'alert-success' : 'alert-danger';
+            container.innerHTML = `<div class="alert ${alertClass}" role="alert">${escapeHtml(message)}</div>`;
+            setTimeout(() => {
+                container.innerHTML = '';
+            }, 5000);
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
+
