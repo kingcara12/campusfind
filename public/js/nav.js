@@ -33,6 +33,46 @@ const NAV_LINKS = {
   ],
 };
 
+// These four links are grouped under one "My Activity" dropdown (desktop)
+// and one "My Activity" heading (phone menu).
+const ACTIVITY_HREFS = ['/my-reports.html', '/my-claims.html', '/matches.html', '/notifications.html'];
+
+function isActivityLink(link) {
+  return ACTIVITY_HREFS.includes(link.href);
+}
+
+// One normal navbar link (used in the top bar and the phone menu).
+// badgeId is only used for Notifications, which shows an unread count.
+function navLinkHtml(link, badgeId) {
+  const classes = ['navbar-link'];
+  if (link.class) classes.push(link.class);
+  const badge = link.href === '/notifications.html' && badgeId
+    ? `<span class="notification-badge" id="${badgeId}" hidden>0</span>`
+    : '';
+  return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}${badge}</a></li>`;
+}
+
+// The "My Activity" dropdown: one button that opens a list of the four links.
+// The unread count shows on the button and again next to Notifications.
+function buildActivityDropdown(activityLinks) {
+  if (!activityLinks.length) return '';
+  const items = activityLinks.map(link => {
+    const badge = link.href === '/notifications.html'
+      ? '<span class="notification-badge" id="nav-notif-badge-item" hidden>0</span>'
+      : '';
+    return `<li><a href="${link.href}" class="navbar-activity-item"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}${badge}</a></li>`;
+  }).join('');
+  return `
+    <li class="navbar-activity">
+      <button class="navbar-link navbar-activity-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="activity-menu">
+        <span aria-hidden="true">🗂️</span> My Activity<span class="notification-badge" id="nav-notif-badge" hidden>0</span>
+        <svg class="navbar-activity-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </button>
+      <ul class="navbar-activity-menu" id="activity-menu">${items}</ul>
+    </li>
+  `;
+}
+
 function escapeHtml(text) {
   return String(text ?? '')
     .replace(/&/g, '&amp;')
@@ -73,23 +113,30 @@ function buildUserDropdown(initials, userName) {
 function buildNavHTML(role, user) {
   const links = NAV_LINKS[role] || NAV_LINKS.guest;
 
+  // The four "activity" links are grouped; every other link stays in the top bar.
+  const activityLinks = links.filter(isActivityLink);
+
+  // Desktop: the dropdown takes the place of the first activity link.
+  let activityPlaced = false;
   const desktopLinks = links.map(link => {
-    const classes = ['navbar-link'];
-    if (link.class) classes.push(link.class);
-    if (link.href === '/notifications.html') {
-      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}<span class="notification-badge" id="nav-notif-badge" hidden>0</span></a></li>`;
+    if (isActivityLink(link)) {
+      if (activityPlaced) return '';
+      activityPlaced = true;
+      return buildActivityDropdown(activityLinks);
     }
-    return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}</a></li>`;
+    return navLinkHtml(link);
   }).join('');
 
-  const mobileLinks = links.map(link => {
-    const classes = ['navbar-link'];
-    if (link.class) classes.push(link.class);
-    if (link.href === '/notifications.html') {
-      return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}<span class="notification-badge" id="mobile-notif-badge" hidden>0</span></a></li>`;
-    }
-    return `<li><a href="${link.href}" class="${classes.join(' ')}"><span aria-hidden="true">${link.icon}</span> ${escapeHtml(link.label)}</a></li>`;
-  }).join('');
+  // Phone menu: the normal links first, then the activity links under a heading.
+  const mobileMainLinks = links.filter(link => !isActivityLink(link)).map(link => navLinkHtml(link)).join('');
+  const mobileActivityGroup = activityLinks.length ? `
+    <li class="navbar-mobile-group">
+      <p class="navbar-mobile-heading" id="mobile-activity-heading">My Activity</p>
+      <ul class="navbar-mobile-sublist" aria-labelledby="mobile-activity-heading">
+        ${activityLinks.map(link => navLinkHtml(link, 'mobile-notif-badge')).join('')}
+      </ul>
+    </li>` : '';
+  const mobileLinks = mobileMainLinks + mobileActivityGroup;
 
   const userSectionDesktop = user ? `
     <div class="navbar-user desktop-only">
@@ -140,6 +187,37 @@ function buildNavHTML(role, user) {
   `;
 }
 
+function closeActivityMenu() {
+  const menu = document.getElementById('activity-menu');
+  const btn = document.querySelector('.navbar-activity-btn');
+  if (menu) menu.classList.remove('show');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+// Registered only once, because initNav() can run again from refreshNav().
+let activityCloseListenersAdded = false;
+function setupActivityCloseListeners() {
+  if (activityCloseListenersAdded) return;
+  activityCloseListenersAdded = true;
+
+  // Click anywhere outside the dropdown closes it
+  document.addEventListener('click', (e) => {
+    const wrapper = document.querySelector('.navbar-activity');
+    if (wrapper && !wrapper.contains(e.target)) closeActivityMenu();
+  });
+
+  // Escape closes it and puts the focus back on the button
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const menu = document.getElementById('activity-menu');
+    if (menu && menu.classList.contains('show')) {
+      closeActivityMenu();
+      const btn = document.querySelector('.navbar-activity-btn');
+      if (btn) btn.focus();
+    }
+  });
+}
+
 let notifInterval = null;
 
 async function updateNotificationBadge() {
@@ -147,7 +225,7 @@ async function updateNotificationBadge() {
     const res = await api.get('/notifications');
     if (!res.error && typeof res.unread_count === 'number') {
       const count = res.unread_count;
-      ['nav-notif-badge', 'mobile-notif-badge'].forEach(id => {
+      ['nav-notif-badge', 'nav-notif-badge-item', 'mobile-notif-badge'].forEach(id => {
         const badge = document.getElementById(id);
         if (badge) {
           if (count > 0) {
@@ -219,6 +297,7 @@ async function initNav() {
 
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeActivityMenu();
       const isOpen = dropdown.classList.toggle('show');
       btn.setAttribute('aria-expanded', isOpen);
     });
@@ -234,6 +313,24 @@ async function initNav() {
       }
     });
   });
+
+  // "My Activity" dropdown (desktop)
+  const activityBtn = document.querySelector('.navbar-activity-btn');
+  const activityMenu = document.getElementById('activity-menu');
+  if (activityBtn && activityMenu) {
+    activityBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Close the user menu first so only one dropdown is open at a time
+      document.querySelectorAll('.navbar-user-dropdown.show').forEach(d => {
+        d.classList.remove('show');
+        const userBtn = d.parentElement.querySelector('.navbar-user-btn');
+        if (userBtn) userBtn.setAttribute('aria-expanded', 'false');
+      });
+      const isOpen = activityMenu.classList.toggle('show');
+      activityBtn.setAttribute('aria-expanded', isOpen);
+    });
+  }
+  setupActivityCloseListeners();
 
   document.querySelectorAll('.logout-btn').forEach(btn => {
     btn.addEventListener('click', async (e) => {
@@ -260,7 +357,7 @@ function highlightActiveLink() {
   const currentPath = window.location.pathname;
   const currentSearch = window.location.search;
 
-  document.querySelectorAll('.navbar-link').forEach(link => {
+  document.querySelectorAll('.navbar-link, .navbar-activity-item').forEach(link => {
     const href = link.getAttribute('href');
     if (!href || href === '#') return;
 
@@ -282,6 +379,11 @@ function highlightActiveLink() {
       markActive(link);
     }
   });
+
+  // If the current page is inside "My Activity", highlight the dropdown button too
+  const activeItem = document.querySelector('.navbar-activity-item.active');
+  const activityBtn = document.querySelector('.navbar-activity-btn');
+  if (activeItem && activityBtn) activityBtn.classList.add('active');
 }
 
 function refreshNav() {
@@ -295,5 +397,3 @@ if (document.readyState === 'loading') {
 }
 
 window.Nav = { initNav, refreshNav };
-
-

@@ -224,6 +224,148 @@ app.patch(
 );
 
 // Catch-all for unmatched routes under this router (Express 5)
+
+/**
+ * GET /api/admin/analytics
+ * Returns dashboard analytics for admin.
+ * Protected by requireLogin and requireAdmin middleware.
+ */
+app.get('/api/admin/analytics', requireLogin, requireAdmin, async (req, res) => {
+    try {
+        // 1. Totals
+        // Total lost items
+        const [totalLostRows] = await pool.query(`SELECT COUNT(*) AS total_lost FROM Lost_Items`);
+        const total_lost = totalLostRows[0].total_lost;
+
+        // Total found items
+        const [totalFoundRows] = await pool.query(`SELECT COUNT(*) AS total_found FROM Found_Items`);
+        const total_found = totalFoundRows[0].total_found;
+
+        // Total returned (found items with status 'Returned')
+        const [totalReturnedRows] = await pool.query(`SELECT COUNT(*) AS total_returned FROM Found_Items WHERE status = 'Returned'`);
+        const total_returned = totalReturnedRows[0].total_returned;
+
+        // Pending claims
+        const [pendingClaimsRows] = await pool.query(`SELECT COUNT(*) AS pending_claims FROM Claims WHERE status = 'Pending'`);
+        const pending_claims = pendingClaimsRows[0].pending_claims;
+
+        // 2. Recovery rate: returned found items / total found items * 100, rounded to 1 decimal
+        let recovery_rate = 0;
+        if (total_found > 0) {
+            recovery_rate = Math.round((total_returned / total_found) * 1000) / 10; // 1 decimal place
+        }
+
+        // 3. Status breakdown: counts of found items per status
+        const [statusBreakdownRows] = await pool.query(
+            `SELECT status, COUNT(*) AS count FROM Found_Items GROUP BY status`
+        );
+        // Initialize with all possible statuses to ensure consistent response
+        const status_breakdown = {
+            Found: 0,
+            'Claim Pending': 0,
+            Returned: 0
+        };
+        for (const row of statusBreakdownRows) {
+            if (status_breakdown.hasOwnProperty(row.status)) {
+                status_breakdown[row.status] = row.count;
+            }
+        }
+
+        // 4. Top 5 categories with most reports (lost + found combined)
+        const [topCategoriesRows] = await pool.query(
+            `SELECT cat.name AS category_name, COUNT(*) AS count
+             FROM (
+                 SELECT category_id FROM Lost_Items WHERE category_id IS NOT NULL
+                 UNION ALL
+                 SELECT category_id FROM Found_Items WHERE category_id IS NOT NULL
+             ) AS combined
+             JOIN Categories cat ON combined.category_id = cat.category_id
+             GROUP BY cat.category_id, cat.name
+             ORDER BY count DESC
+             LIMIT 5`
+        );
+        const top_categories = topCategoriesRows.map(row => ({
+            category_name: row.category_name,
+            count: row.count
+        }));
+
+        // 5. Top 5 locations with most lost-item reports
+        const [topLocationsRows] = await pool.query(
+            `SELECT loc.location_name, COUNT(*) AS count
+             FROM Lost_Items li
+             JOIN Locations loc ON li.location_id = loc.location_id
+             WHERE li.location_id IS NOT NULL
+             GROUP BY loc.location_id, loc.location_name
+             ORDER BY count DESC
+             LIMIT 5`
+        );
+        const top_locations = topLocationsRows.map(row => ({
+            location_name: row.location_name,
+            count: row.count
+        }));
+
+        // 6. Monthly data for last 12 months (including current month)
+        // Generate array of last 12 months in YYYY-MM format, oldest first
+        const months = [];
+        const now = new Date();
+        for (let i = 11; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            months.push(key);
+        }
+
+        // Lost items per month (grouped by date_lost)
+        const [lostMonthlyRows] = await pool.query(
+            `SELECT DATE_FORMAT(date_lost, '%Y-%m') AS month, COUNT(*) AS count
+             FROM Lost_Items
+             WHERE date_lost >= DATE_SUB(LAST_DAY(DATE_ADD(CURDATE(), INTERVAL -11 MONTH)), INTERVAL DAY(LAST_DAY(DATE_ADD(CURDATE(), INTERVAL -11 MONTH)))-1 DAY)
+             GROUP BY month`
+        );
+        const lostMap = {};
+        for (const row of lostMonthlyRows) {
+            lostMap[row.month] = row.count;
+        }
+
+        // Found items per month (grouped by date_found)
+        const [foundMonthlyRows] = await pool.query(
+            `SELECT DATE_FORMAT(date_found, '%Y-%m') AS month, COUNT(*) AS count
+             FROM Found_Items
+             WHERE date_found >= DATE_SUB(LAST_DAY(DATE_ADD(CURDATE(), INTERVAL -11 MONTH)), INTERVAL DAY(LAST_DAY(DATE_ADD(CURDATE(), INTERVAL -11 MONTH)))-1 DAY)
+             GROUP BY month`
+        );
+        const foundMap = {};
+        for (const row of foundMonthlyRows) {
+            foundMap[row.month] = row.count;
+        }
+
+        // Build monthly array with all 12 months, filling missing with 0
+        const monthly = months.map(month => ({
+            month,
+            lost: lostMap[month] || 0,
+            found: foundMap[month] || 0
+        }));
+
+        return res.json({
+            error: false,
+            totals: {
+                total_lost,
+                total_found,
+                total_returned,
+                pending_claims
+            },
+            recovery_rate,
+            status_breakdown,
+            top_categories,
+            top_locations,
+            monthly
+        });
+
+    } catch (err) {
+        console.error('Admin analytics error:', err);
+        return res.status(500).json({ error: true, msg: 'Internal server error.' });
+    }
+});
+
 app.all('/*splat', (req, res, next) => next());
 
 };

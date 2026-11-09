@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summary Reports — CampusFind</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .report-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+    .report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .report-head h1 { font-size: 1.75rem; color: var(--color-primary, #1E3A8A); margin: 0 0 4px; }
+    .report-head p { margin: 0; color: #475569; }
+    .report-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .report-panel { padding: 20px; min-width: 0; }
+    .report-panel.wide { grid-column: 1 / -1; }
+    .report-panel h2 { font-size: 1.05rem; margin: 0 0 12px; }
+    .chart-box { position: relative; height: 260px; margin-bottom: 12px; }
+    .table-scroll { overflow-x: auto; }
+    .report-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .report-table th, .report-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #E2E8F0; }
+    .report-table th { background: #F1F5F9; font-weight: 600; }
+    .report-table td:not(:first-child), .report-table th:not(:first-child) { text-align: right; }
+    .report-empty { color: #64748B; padding: 8px 0; }
+    .report-state { text-align: center; padding: 48px 16px; color: #334155; }
+    .report-error { background: #FEE2E2; color: #7F1D1D; border: 1px solid #FCA5A5; border-radius: 8px; padding: 16px; margin-bottom: 24px; display: none; }
+    .report-error button { margin-top: 8px; }
+    .report-footer { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 32px; }
+    @media (max-width: 768px) {
+      .report-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      #main-nav, .report-actions, .report-footer, .report-error, #report-loading { display: none !important; }
+      .chart-box { height: 200px; }
+      .report-panel { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="main-nav"></div>
+
+  <main class="report-wrap">
+    <div class="report-head">
+      <div>
+        <h1>Summary Reports</h1>
+        <p id="generated-on">Generated on …</p>
+      </div>
+      <div class="report-actions">
+        <button type="button" id="btn-csv" class="btn btn-primary">Download CSV</button>
+        <button type="button" id="btn-print" class="btn btn-secondary">Print Report</button>
+      </div>
+    </div>
+
+    <div id="report-error" class="report-error" role="alert">
+      <div id="report-error-msg">Could not load the report.</div>
+      <button type="button" id="btn-retry" class="btn btn-secondary">Retry</button>
+    </div>
+
+    <div id="report-loading" class="report-state">Loading report…</div>
+
+    <div id="report-content" class="report-grid" style="display:none;">
+      <section class="card report-panel">
+        <h2>Totals</h2>
+        <div id="table-totals"></div>
+      </section>
+
+      <section class="card report-panel">
+        <h2>Found Items by Status</h2>
+        <div class="chart-box"><canvas id="chart-status"></canvas></div>
+        <div id="table-status"></div>
+      </section>
+
+      <section class="card report-panel">
+        <h2>Top Categories</h2>
+        <div class="chart-box"><canvas id="chart-categories"></canvas></div>
+        <div id="table-categories"></div>
+      </section>
+
+      <section class="card report-panel">
+        <h2>Top Lost Locations</h2>
+        <div class="chart-box"><canvas id="chart-locations"></canvas></div>
+        <div id="table-locations"></div>
+      </section>
+
+      <section class="card report-panel wide">
+        <h2>Monthly Lost vs Found</h2>
+        <div class="chart-box"><canvas id="chart-monthly"></canvas></div>
+        <div id="table-monthly"></div>
+      </section>
+    </div>
+
+    <div class="report-footer">
+      <a href="/admin-claims.html" class="btn btn-primary">Claim Review</a>
+      <a href="/admin.html" class="btn btn-secondary">Dashboard</a>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/nav.js"></script>
+  <script src="/js/vendor/chart.umd.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let report = null;
+    let charts = [];
+
+    /* ---------- helpers ---------- */
+    // Return the first defined value among several possible field names
+    function pick(obj, keys, fallback) {
+      for (const k of keys) {
+        if (obj && obj[k] !== undefined && obj[k] !== null) return obj[k];
+      }
+      return fallback;
+    }
+
+    // Turn the API list into [{label, value}]
+    function toPairs(list, labelKeys, valueKeys) {
+      if (Array.isArray(list)) {
+        return list.map(row => ({
+          label: String(pick(row, labelKeys, 'Unknown')),
+          value: Number(pick(row, valueKeys, 0)) || 0
+        }));
+      }
+      if (list && typeof list === 'object') {
+        return Object.entries(list).map(([k, v]) => ({ label: k, value: Number(v) || 0 }));
+      }
+      return [];
+    }
+
+    function normalize(data) {
+      const t = data.totals || data;
+      const rate = pick(data, ['recovery_rate'], pick(t, ['recovery_rate'], 0));
+      return {
+        totals: {
+          lost: Number(pick(t, ['total_lost', 'lost', 'lost_total'], 0)) || 0,
+          found: Number(pick(t, ['total_found', 'found', 'found_total'], 0)) || 0,
+          returned: Number(pick(t, ['total_returned', 'returned'], 0)) || 0,
+          pending: Number(pick(t, ['pending_claims', 'pending'], 0)) || 0,
+          rate: Number(rate) || 0
+        },
+        status: toPairs(data.status_breakdown, ['status', 'name', 'label'], ['count', 'total', 'value']),
+        categories: toPairs(data.top_categories, ['category_name', 'name', 'category', 'label'], ['count', 'total', 'report_count', 'reports', 'value']),
+        locations: toPairs(data.top_locations, ['location_name', 'name', 'location', 'label'], ['count', 'total', 'report_count', 'reports', 'value']),
+        monthly: (Array.isArray(data.monthly) ? data.monthly : []).map(m => ({
+          month: String(pick(m, ['month', 'label', 'ym'], '')),
+          lost: Number(pick(m, ['lost', 'lost_count', 'total_lost'], 0)) || 0,
+          found: Number(pick(m, ['found', 'found_count', 'total_found'], 0)) || 0
+        }))
+      };
+    }
+
+    // Build a table with DOM methods (textContent keeps it safe from injected HTML)
+    function renderTable(containerId, headers, rows, emptyMsg) {
+      const box = $(containerId);
+      box.textContent = '';
+      if (!rows.length) {
+        const p = document.createElement('p');
+        p.className = 'report-empty';
+        p.textContent = emptyMsg;
+        box.appendChild(p);
+        return;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'table-scroll';
+      const table = document.createElement('table');
+      table.className = 'report-table';
+      const headRow = table.createTHead().insertRow();
+      headers.forEach(h => {
+        const th = document.createElement('th');
+        th.textContent = h;
+        headRow.appendChild(th);
+      });
+      const body = table.createTBody();
+      rows.forEach(r => {
+        const tr = body.insertRow();
+        r.forEach(c => { tr.insertCell().textContent = c; });
+      });
+      wrap.appendChild(table);
+      box.appendChild(wrap);
+    }
+
+    // Draw a chart only if Chart.js loaded and there is data; the table below always shows
+    function drawChart(canvasId, hasData, config) {
+      const canvas = $(canvasId);
+      const box = canvas.parentElement;
+      if (typeof Chart === 'undefined' || !hasData) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      charts.push(new Chart(canvas, config));
+    }
+
+    /* ---------- render ---------- */
+    const COLORS = ['#1E3A8A', '#F59E0B', '#16A34A', '#DC2626', '#7C3AED', '#0891B2'];
+
+    function render() {
+      charts.forEach(c => c.destroy());
+      charts = [];
+      const r = report;
+
+      $('generated-on').textContent = 'Generated on ' + new Date().toLocaleString();
+
+      renderTable('table-totals', ['Measure', 'Value'], [
+        ['Total lost items', r.totals.lost],
+        ['Total found items', r.totals.found],
+        ['Returned items', r.totals.returned],
+        ['Pending claims', r.totals.pending],
+        ['Recovery rate', r.totals.rate + '%']
+      ], 'No data.');
+
+      renderTable('table-status', ['Status', 'Found items'], r.status.map(s => [s.label, s.value]), 'No found items yet.');
+      drawChart('chart-status', r.status.some(s => s.value > 0), {
+        type: 'doughnut',
+        data: { labels: r.status.map(s => s.label), datasets: [{ data: r.status.map(s => s.value), backgroundColor: COLORS }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      renderTable('table-categories', ['Category', 'Reports'], r.categories.map(c => [c.label, c.value]), 'No reports yet.');
+      drawChart('chart-categories', r.categories.length > 0, {
+        type: 'bar',
+        data: { labels: r.categories.map(c => c.label), datasets: [{ label: 'Reports', data: r.categories.map(c => c.value), backgroundColor: COLORS[0] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+
+      renderTable('table-locations', ['Location', 'Lost reports'], r.locations.map(l => [l.label, l.value]), 'No lost reports yet.');
+      drawChart('chart-locations', r.locations.length > 0, {
+        type: 'bar',
+        data: { labels: r.locations.map(l => l.label), datasets: [{ label: 'Lost reports', data: r.locations.map(l => l.value), backgroundColor: COLORS[1] }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+
+      renderTable('table-monthly', ['Month', 'Lost items', 'Found items'], r.monthly.map(m => [m.month, m.lost, m.found]), 'No monthly data yet.');
+      drawChart('chart-monthly', r.monthly.length > 0, {
+        type: 'line',
+        data: {
+          labels: r.monthly.map(m => m.month),
+          datasets: [
+            { label: 'Lost', data: r.monthly.map(m => m.lost), borderColor: COLORS[3], backgroundColor: COLORS[3], tension: 0.3 },
+            { label: 'Found', data: r.monthly.map(m => m.found), borderColor: COLORS[2], backgroundColor: COLORS[2], tension: 0.3 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+    }
+
+    /* ---------- CSV ---------- */
+    // Quote every cell, double inner quotes, and neutralise spreadsheet formulas
+    function csvCell(value) {
+      let s = String(value ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+
+    function downloadCsv() {
+      if (!report) return;
+      const now = new Date();
+      const lines = [
+        ['CampusFind Summary Report'],
+        ['Generated on', now.toLocaleString()],
+        [],
+        ['Totals'],
+        ['Measure', 'Value'],
+        ['Total lost items', report.totals.lost],
+        ['Total found items', report.totals.found],
+        ['Returned items', report.totals.returned],
+        ['Pending claims', report.totals.pending],
+        ['Recovery rate (%)', report.totals.rate],
+        [],
+        ['Found items by status'],
+        ['Status', 'Found items'],
+        ...report.status.map(s => [s.label, s.value]),
+        [],
+        ['Top categories'],
+        ['Category', 'Reports'],
+        ...report.categories.map(c => [c.label, c.value]),
+        [],
+        ['Top lost locations'],
+        ['Location', 'Lost reports'],
+        ...report.locations.map(l => [l.label, l.value]),
+        [],
+        ['Monthly lost vs found'],
+        ['Month', 'Lost items', 'Found items'],
+        ...report.monthly.map(m => [m.month, m.lost, m.found])
+      ];
+      const csv = '\uFEFF' + lines.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const pad = (n) => String(n).padStart(2, '0');
+      a.href = url;
+      a.download = 'campusfind-report-' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    /* ---------- load ---------- */
+    async function load() {
+      $('report-loading').style.display = 'block';
+      $('report-error').style.display = 'none';
+      $('report-content').style.display = 'none';
+      try {
+        // Admins only: everyone else goes back to the home page
+        const res = await api.getCurrentUser();
+        const user = res && (res.user || res);
+        if (!user || user.role !== 'admin') { window.location.href = '/'; return; }
+
+        const data = await api.get('/admin/analytics');
+        console.log('analytics response', data); // handy if a panel is empty
+        report = normalize(data);
+        $('report-content').style.display = 'grid';
+        render();
+      } catch (err) {
+        console.error('Report failed to load:', err);
+        $('report-error-msg').textContent = 'Could not load the report. ' + (err && err.message ? err.message : '');
+        $('report-error').style.display = 'block';
+      } finally {
+        $('report-loading').style.display = 'none';
+      }
+    }
+
+    $('btn-csv').addEventListener('click', downloadCsv);
+    $('btn-print').addEventListener('click', () => window.print());
+    $('btn-retry').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>
