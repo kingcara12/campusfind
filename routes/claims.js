@@ -17,141 +17,141 @@ const createClaimValidations = [
         .trim()
 ];
 
-module.exports = function(app) {
+module.exports = function (app) {
 
-app.post(
-    '/claims',
-    requireLogin,
-    createClaimValidations,
-    async (req, res) => {
-        const errors = validationResult(req);
-        if (!errors.isEmpty()) {
-            return res.status(400).json({
-                error: true,
-                msg: 'Validation failed.',
-                errors: errors.array().map(e => e.msg)
-            });
-        }
+    app.post(
+        '/api/claims',
+        requireLogin,
+        createClaimValidations,
+        async (req, res) => {
+            const errors = validationResult(req);
+            if (!errors.isEmpty()) {
+                return res.status(400).json({
+                    error: true,
+                    msg: 'Validation failed.',
+                    errors: errors.array().map(e => e.msg)
+                });
+            }
 
-        const { found_id, proof_description } = req.body;
-        const claimant_id = req.session.user_id;
+            const { found_id, proof_description } = req.body;
+            const claimant_id = req.session.user_id;
 
-        let connection;
-        try {
-            connection = await pool.getConnection();
-            await connection.beginTransaction();
+            let connection;
+            try {
+                connection = await pool.getConnection();
+                await connection.beginTransaction();
 
-            const [foundRows] = await connection.query(
-                `SELECT found_id, user_id, item_name, status 
+                const [foundRows] = await connection.query(
+                    `SELECT found_id, user_id, item_name, status 
                  FROM Found_Items 
                  WHERE found_id = ? 
                  FOR UPDATE`,
-                [found_id]
-            );
+                    [found_id]
+                );
 
-            if (foundRows.length === 0) {
-                await connection.rollback();
-                return res.status(404).json({
-                    error: true,
-                    msg: 'Found item not found.'
-                });
-            }
+                if (foundRows.length === 0) {
+                    await connection.rollback();
+                    return res.status(404).json({
+                        error: true,
+                        msg: 'Found item not found.'
+                    });
+                }
 
-            const foundItem = foundRows[0];
+                const foundItem = foundRows[0];
 
-            if (foundItem.status !== 'Found') {
-                await connection.rollback();
-                return res.status(409).json({
-                    error: true,
-                    msg: 'This item is not available to claim.'
-                });
-            }
+                if (foundItem.status !== 'Found') {
+                    await connection.rollback();
+                    return res.status(409).json({
+                        error: true,
+                        msg: 'This item is not available to claim.'
+                    });
+                }
 
-            if (foundItem.user_id === claimant_id) {
-                await connection.rollback();
-                return res.status(403).json({
-                    error: true,
-                    msg: 'You cannot claim an item you reported yourself.'
-                });
-            }
+                if (foundItem.user_id === claimant_id) {
+                    await connection.rollback();
+                    return res.status(403).json({
+                        error: true,
+                        msg: 'You cannot claim an item you reported yourself.'
+                    });
+                }
 
-            const [existingClaims] = await connection.query(
-                `SELECT claim_id FROM Claims 
+                const [existingClaims] = await connection.query(
+                    `SELECT claim_id FROM Claims 
                  WHERE found_id = ? AND claimant_id = ? AND status = 'Pending'`,
-                [found_id, claimant_id]
-            );
+                    [found_id, claimant_id]
+                );
 
-            if (existingClaims.length > 0) {
-                await connection.rollback();
-                return res.status(409).json({
-                    error: true,
-                    msg: 'You already have a pending claim for this item.'
-                });
-            }
+                if (existingClaims.length > 0) {
+                    await connection.rollback();
+                    return res.status(409).json({
+                        error: true,
+                        msg: 'You already have a pending claim for this item.'
+                    });
+                }
 
-            const [claimResult] = await connection.query(
-                `INSERT INTO Claims (found_id, claimant_id, status, proof_description)
+                const [claimResult] = await connection.query(
+                    `INSERT INTO Claims (found_id, claimant_id, status, proof_description)
                  VALUES (?, ?, 'Pending', ?)`,
-                [found_id, claimant_id, proof_description]
-            );
+                    [found_id, claimant_id, proof_description]
+                );
 
-            const claim_id = claimResult.insertId;
-
-            await connection.query(
-                `UPDATE Found_Items SET status = 'Claim Pending' WHERE found_id = ?`,
-                [found_id]
-            );
-
-            const [adminRows] = await connection.query(
-                `SELECT user_id FROM Users WHERE role = 'admin'`
-            );
-
-            if (adminRows.length > 0) {
-                const notificationMessage = `New claim submitted for ${foundItem.item_name}`;
-                const notificationValues = adminRows.map(admin => [
-                    admin.user_id,
-                    notificationMessage,
-                    'claim',
-                    claim_id
-                ]);
+                const claim_id = claimResult.insertId;
 
                 await connection.query(
-                    `INSERT INTO Notifications (user_id, message, type, related_id) VALUES ?`,
-                    [notificationValues]
+                    `UPDATE Found_Items SET status = 'Claim Pending' WHERE found_id = ?`,
+                    [found_id]
                 );
+
+                const [adminRows] = await connection.query(
+                    `SELECT user_id FROM Users WHERE role = 'admin'`
+                );
+
+                if (adminRows.length > 0) {
+                    const notificationMessage = `New claim submitted for ${foundItem.item_name}`;
+                    const notificationValues = adminRows.map(admin => [
+                        admin.user_id,
+                        notificationMessage,
+                        'claim',
+                        claim_id
+                    ]);
+
+                    await connection.query(
+                        `INSERT INTO Notifications (user_id, message, type, related_id) VALUES ?`,
+                        [notificationValues]
+                    );
+                }
+
+                await connection.commit();
+
+                return res.status(201).json({
+                    error: false,
+                    msg: 'Claim submitted successfully.',
+                    claim_id: claim_id
+                });
+
+            } catch (err) {
+                if (connection) {
+                    try { await connection.rollback(); } catch (rbErr) { console.error('Rollback error:', rbErr); }
+                }
+                console.error('Create claim error:', err);
+                return res.status(500).json({ error: true, msg: 'Internal server error.' });
+            } finally {
+                if (connection) connection.release();
             }
-
-            await connection.commit();
-
-            return res.status(201).json({
-                error: false,
-                msg: 'Claim submitted successfully.',
-                claim_id: claim_id
-            });
-
-        } catch (err) {
-            if (connection) {
-                try { await connection.rollback(); } catch (rbErr) { console.error('Rollback error:', rbErr); }
-            }
-            console.error('Create claim error:', err);
-            return res.status(500).json({ error: true, msg: 'Internal server error.' });
-        } finally {
-            if (connection) connection.release();
         }
-    }
-);
+    );
 
-/**
- * GET /api/claims/mine
- * Returns the logged-in user's claims
- * Requires authentication
- */
-app.get('/claims/mine', requireLogin, async (req, res) => {
-    const claimantId = req.session.user_id;
+    /**
+     * GET /api/claims/mine
+     * Returns the logged-in user's claims
+     * Requires authentication
+     */
+    app.get('/api/claims/mine', requireLogin, async (req, res) => {
+        const claimantId = req.session.user_id;
 
-    try {
-        const [rows] = await pool.query(
-            `SELECT
+        try {
+            const [rows] = await pool.query(
+                `SELECT
                 c.claim_id,
                 c.status,
                 c.proof_description,
@@ -169,22 +169,22 @@ app.get('/claims/mine', requireLogin, async (req, res) => {
             LEFT JOIN Locations loc ON fi.location_id = loc.location_id
             WHERE c.claimant_id = ?
             ORDER BY c.created_at DESC`,
-            [claimantId]
-        );
+                [claimantId]
+            );
 
-        return res.json({
-            error: false,
-            claims: rows
-        });
+            return res.json({
+                error: false,
+                claims: rows
+            });
 
-    } catch (err) {
-        console.error('Get user claims error:', err);
-        return res.status(500).json({ error: true, msg: 'Internal server error.' });
-    }
-});
+        } catch (err) {
+            console.error('Get user claims error:', err);
+            return res.status(500).json({ error: true, msg: 'Internal server error.' });
+        }
+    });
 
-// Catch-all for unmatched routes under this router (Express 5)
-app.all('/*splat', (req, res, next) => next());
+    // Catch-all for unmatched routes under this router (Express 5)
+    app.all('/*splat', (req, res, next) => next());
 
 };
 
